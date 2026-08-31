@@ -41,14 +41,14 @@ const asError = (error: unknown): Error | undefined =>
 
 /**
  * Maps a constraint error to a specific DumboError subtype by inspecting the
- * error message. The `sqlite3` driver only exposes the primary result code
+ * error message. SQLite drivers only expose the primary result code
  * `SQLITE_CONSTRAINT` — the constraint subtype (UNIQUE, FOREIGN KEY, etc.)
  * is embedded in the message string by SQLite, e.g.:
  *   "SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email"
  *
  * Reference: https://www.sqlite.org/rescode.html (extended result codes 275–3091)
  */
-const mapConstraintError = (
+export const mapConstraintError = (
   message: string | undefined,
   innerError: Error | undefined,
 ): DumboError => {
@@ -77,30 +77,44 @@ const mapConstraintError = (
 };
 
 /**
- * Maps a SQLite error (from the `sqlite3` / node-sqlite3 driver) to a typed
- * DumboError based on the SQLite result code.
+ * Tells whether an upper-cased error message describes a constraint violation.
+ *
+ * Drivers that do not expose a result code (e.g. Cloudflare D1, Durable Objects)
+ * only surface the SQLite message, so the constraint keywords are the signal.
+ */
+export const isSqliteConstraintMessage = (upperMessage: string): boolean =>
+  upperMessage.includes('CONSTRAINT') ||
+  upperMessage.includes('UNIQUE') ||
+  upperMessage.includes('PRIMARY KEY') ||
+  upperMessage.includes('FOREIGN KEY') ||
+  upperMessage.includes('NOT NULL');
+
+const SQLITE_CODE_RE = /SQLITE_([A-Z]+)/;
+
+/** Extracts the first `SQLITE_<CODE>` token from a message string. */
+export const extractEmbeddedSqliteCode = (
+  message: string,
+): string | undefined => {
+  const match = SQLITE_CODE_RE.exec(message);
+  return match ? `SQLITE_${match[1]}` : undefined;
+};
+
+/**
+ * Maps a SQLite result code string (e.g. `'SQLITE_BUSY'`) to a typed DumboError.
  *
  * Result code reference: https://www.sqlite.org/rescode.html
  *
- * Falls back to a generic DumboError (500) if the error is not a recognized SQLite error.
+ * Returns undefined for codes without a dedicated mapping, so callers can apply
+ * their own fallback.
  */
-export const mapSqliteError = (error: unknown): DumboError => {
-  if (DumboError.isInstanceOf<DumboError>(error)) return error;
-
-  const code = getSqliteErrorCode(error);
-  if (!code)
-    return new DumboError({
-      errorCode: 500,
-      message: getErrorMessage(error),
-      innerError: asError(error),
-    });
-
-  const message = getErrorMessage(error);
-  const innerError = asError(error);
-
+export const mapSqliteErrorCode = (
+  code: string,
+  message: string | undefined,
+  innerError: Error | undefined,
+): DumboError | undefined => {
   switch (code) {
     // ── Constraint violations (19) ──
-    // node-sqlite3 only exposes the primary code; subtype is in the message.
+    // Drivers only expose the primary code; subtype is in the message.
     case 'SQLITE_CONSTRAINT':
       return mapConstraintError(message, innerError);
 
@@ -200,9 +214,31 @@ export const mapSqliteError = (error: unknown): DumboError => {
       return new SerializationError(message, innerError);
   }
 
-  return new DumboError({
-    errorCode: 500,
-    message,
-    innerError,
-  });
+  return undefined;
+};
+
+/**
+ * Maps a SQLite error (from the `sqlite3` / node-sqlite3 driver) to a typed
+ * DumboError based on the SQLite result code.
+ *
+ * Result code reference: https://www.sqlite.org/rescode.html
+ *
+ * Falls back to a generic DumboError (500) if the error is not a recognized SQLite error.
+ */
+export const mapSqliteError = (error: unknown): DumboError => {
+  if (DumboError.isInstanceOf<DumboError>(error)) return error;
+
+  const message = getErrorMessage(error);
+  const innerError = asError(error);
+
+  const code = getSqliteErrorCode(error);
+
+  return (
+    (code ? mapSqliteErrorCode(code, message, innerError) : undefined) ??
+    new DumboError({
+      errorCode: 500,
+      message,
+      innerError,
+    })
+  );
 };

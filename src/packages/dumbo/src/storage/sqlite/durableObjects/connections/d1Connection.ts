@@ -5,7 +5,7 @@ import {
   type SQLiteConnectionOptions,
   type SQLiteDriverType,
 } from '../../core';
-import { mapD1Error } from '../errors/errorMapper';
+import { mapDurableObjectsError } from '../errors/errorMapper';
 import { d1Transaction, type D1Transaction } from '../transactions';
 import {
   d1Client,
@@ -61,7 +61,7 @@ export const d1Connection = (options: D1ConnectionOptions) => {
             options.transactionOptions,
           ),
         serializer: options.serializer,
-        errorMapper: mapD1Error,
+        errorMapper: mapDurableObjectsError,
       }),
     };
 

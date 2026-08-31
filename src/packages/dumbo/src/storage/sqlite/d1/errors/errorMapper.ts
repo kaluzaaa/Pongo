@@ -1,133 +1,23 @@
 import {
-  CheckViolationError,
   ConnectionError,
   DataError,
-  DeadlockError,
   DumboError,
-  ForeignKeyViolationError,
   InsufficientResourcesError,
-  IntegrityConstraintViolationError,
   InvalidOperationError,
-  LockNotAvailableError,
-  NotNullViolationError,
-  SerializationError,
   SystemError,
-  UniqueConstraintError,
 } from '../../../../core/errors';
+import {
+  extractEmbeddedSqliteCode,
+  isSqliteConstraintMessage,
+  mapConstraintError,
+  mapSqliteErrorCode,
+} from '../../core';
 
 const getErrorMessage = (error: unknown): string | undefined =>
   error instanceof Error ? error.message : undefined;
 
 const asError = (error: unknown): Error | undefined =>
   error instanceof Error ? error : undefined;
-
-/**
- * Determines the constraint subtype from the error message.
- *
- * D1 embeds the SQLite constraint detail in the message string, e.g.:
- *   "D1_ERROR: UNIQUE constraint failed: users.email"
- *   "D1_ERROR: SQLITE_CONSTRAINT: FOREIGN KEY constraint failed"
- */
-const mapConstraintError = (
-  message: string | undefined,
-  innerError: Error | undefined,
-): DumboError => {
-  const upperMessage = message?.toUpperCase() ?? '';
-
-  if (upperMessage.includes('UNIQUE') || upperMessage.includes('PRIMARY KEY'))
-    return new UniqueConstraintError(message, innerError);
-
-  if (upperMessage.includes('FOREIGN KEY'))
-    return new ForeignKeyViolationError(message, innerError);
-
-  if (upperMessage.includes('NOT NULL'))
-    return new NotNullViolationError(message, innerError);
-
-  if (upperMessage.includes('CHECK'))
-    return new CheckViolationError(message, innerError);
-
-  return new IntegrityConstraintViolationError(message, innerError);
-};
-
-const isConstraintMessage = (upper: string): boolean =>
-  upper.includes('CONSTRAINT') ||
-  upper.includes('UNIQUE') ||
-  upper.includes('PRIMARY KEY') ||
-  upper.includes('FOREIGN KEY') ||
-  upper.includes('NOT NULL');
-
-/** Extracts the first `SQLITE_<CODE>` token from a message string. */
-const SQLITE_CODE_RE = /SQLITE_([A-Z]+)/;
-
-const extractEmbeddedSqliteCode = (message: string): string | undefined => {
-  const match = SQLITE_CODE_RE.exec(message);
-  return match ? `SQLITE_${match[1]}` : undefined;
-};
-
-/**
- * Maps a `SQLITE_*` code found in the D1 message to a DumboError.
- *
- * D1 sometimes forwards raw SQLite result codes from the C++ layer, e.g.:
- *   "D1_ERROR: SQLITE_BUSY: database is locked"
- *   "SQLITE_READONLY: attempt to write a readonly database"
- *
- * See https://www.sqlite.org/rescode.html for the full code list.
- */
-const mapEmbeddedSqliteCode = (
-  code: string,
-  message: string | undefined,
-  innerError: Error | undefined,
-): DumboError | undefined => {
-  switch (code) {
-    case 'SQLITE_CONSTRAINT':
-      return mapConstraintError(message, innerError);
-    case 'SQLITE_BUSY':
-      return new LockNotAvailableError(message, innerError);
-    case 'SQLITE_LOCKED':
-      return new DeadlockError(message, innerError);
-    case 'SQLITE_PROTOCOL':
-      return new LockNotAvailableError(message, innerError);
-    case 'SQLITE_CANTOPEN':
-      return new ConnectionError(message, innerError);
-    case 'SQLITE_NOTADB':
-      return new ConnectionError(message, innerError);
-    case 'SQLITE_NOMEM':
-      return new InsufficientResourcesError(message, innerError);
-    case 'SQLITE_FULL':
-      return new InsufficientResourcesError(message, innerError);
-    case 'SQLITE_IOERR':
-      return new SystemError(message, innerError);
-    case 'SQLITE_CORRUPT':
-      return new SystemError(message, innerError);
-    case 'SQLITE_INTERNAL':
-      return new SystemError(message, innerError);
-    case 'SQLITE_NOLFS':
-      return new SystemError(message, innerError);
-    case 'SQLITE_TOOBIG':
-      return new DataError(message, innerError);
-    case 'SQLITE_MISMATCH':
-      return new DataError(message, innerError);
-    case 'SQLITE_RANGE':
-      return new DataError(message, innerError);
-    case 'SQLITE_ERROR':
-      return new InvalidOperationError(message, innerError);
-    case 'SQLITE_READONLY':
-      return new InvalidOperationError(message, innerError);
-    case 'SQLITE_MISUSE':
-      return new InvalidOperationError(message, innerError);
-    case 'SQLITE_AUTH':
-      return new InvalidOperationError(message, innerError);
-    case 'SQLITE_PERM':
-      return new InvalidOperationError(message, innerError);
-    case 'SQLITE_SCHEMA':
-      return new InvalidOperationError(message, innerError);
-    case 'SQLITE_ABORT':
-      return new SerializationError(message, innerError);
-    case 'SQLITE_INTERRUPT':
-      return new SerializationError(message, innerError);
-  }
-  return undefined;
-};
 
 /**
  * Maps a Cloudflare D1 error to a typed DumboError.
@@ -186,7 +76,7 @@ export const mapD1Error = (error: unknown): DumboError => {
   if (upper.startsWith('D1_SESSION_ERROR'))
     return new ConnectionError(message, innerError);
 
-  if (isConstraintMessage(upper)) {
+  if (isSqliteConstraintMessage(upper)) {
     return mapConstraintError(message, innerError);
   }
 
@@ -207,7 +97,7 @@ export const mapD1Error = (error: unknown): DumboError => {
   if (upper.startsWith('D1_ERROR') || upper.startsWith('D1_EXEC_ERROR')) {
     const embeddedCode = extractEmbeddedSqliteCode(message);
     if (embeddedCode) {
-      const mapped = mapEmbeddedSqliteCode(embeddedCode, message, innerError);
+      const mapped = mapSqliteErrorCode(embeddedCode, message, innerError);
       if (mapped) return mapped;
     }
 
@@ -216,7 +106,7 @@ export const mapD1Error = (error: unknown): DumboError => {
 
   const embeddedCode = extractEmbeddedSqliteCode(message);
   if (embeddedCode) {
-    const mapped = mapEmbeddedSqliteCode(embeddedCode, message, innerError);
+    const mapped = mapSqliteErrorCode(embeddedCode, message, innerError);
     if (mapped) return mapped;
   }
 
