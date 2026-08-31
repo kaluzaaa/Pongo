@@ -1,7 +1,7 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import { JSONSerializer, mapColumnToJSON, SQL } from '@event-driven-io/dumbo';
+import type { DurableObjectsSqlStorageLike } from '@event-driven-io/dumbo/cloudflare';
 import assert from 'assert';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
 import { v7 as uuid } from 'uuid';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import type { ObjectId, WithId } from '../../..';
@@ -18,7 +18,8 @@ import {
   type PongoDb,
 } from '../../..';
 import { MongoClient, type Db } from '../../../shim';
-import { d1Driver as databaseDriver } from '../../../storage/sqlite/d1';
+import { durableObjectsDriver as databaseDriver } from '../../../storage/sqlite/durableObjects';
+import { miniflareWithDurableObjectSql } from './durableObjectsTestSetup';
 
 type History = { street: string };
 type Address = {
@@ -48,27 +49,22 @@ describe('SQLite MongoDB Compatibility Tests', () => {
   let client: PongoClient;
   let shim: MongoClient;
 
-  let database: D1Database;
+  let sql: DurableObjectsSqlStorageLike;
   let pongoDb: PongoDb;
   let mongoDb: Db;
 
   beforeAll(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    ({ mf, sql } = await miniflareWithDurableObjectSql());
 
     client = pongoClient({
       driver: databaseDriver,
-      database,
-      transactionOptions: { mode: 'session_based' },
+      sql,
+      transactionOptions: { mode: 'non_atomic' },
     });
     shim = new MongoClient({
       driver: databaseDriver,
-      database,
-      transactionOptions: { mode: 'session_based' },
+      sql,
+      transactionOptions: { mode: 'non_atomic' },
     });
     await client.connect();
     await shim.connect();
@@ -843,7 +839,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
       );
     });
 
-    // TODO: Enable when transactions are supported in D1
+    // TODO: Enable when transactions are supported in Durable Objects
     it('should delete documents in transaction', async () => {
       const docs = [
         { name: 'David', age: 40 },
@@ -1294,7 +1290,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should access typed collection and perform operation', async () => {
       const typedClient = pongoClient({
         driver: databaseDriver,
-        database,
+        sql,
         schema: { definition: schema },
       });
       try {
@@ -1321,7 +1317,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should access collection by name and perform operation', async () => {
       const typedClient = pongoClient({
         driver: databaseDriver,
-        database,
+        sql,
         schema: { definition: schema },
       });
       try {
@@ -1350,7 +1346,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should serialize and deserialize Date objects with custom serialization settings', async () => {
       const client = pongoClient({
         driver: databaseDriver,
-        database,
+        sql,
         serialization: { options: { parseDates: true } },
       });
       try {
@@ -1406,7 +1402,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should serialize and deserialize bigint objects with custom serialization settings', async () => {
       const client = pongoClient({
         driver: databaseDriver,
-        database,
+        sql,
         serialization: { options: { parseBigInts: true } },
       });
       try {

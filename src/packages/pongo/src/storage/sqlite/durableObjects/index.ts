@@ -1,9 +1,11 @@
-import type { D1Database } from '@cloudflare/workers-types';
-import type { D1TransactionOptions } from '@event-driven-io/dumbo/cloudflare';
+import type {
+  DurableObjectsSqlStorageLike,
+  DurableObjectsTransactionOptions,
+} from '@event-driven-io/dumbo/cloudflare';
 import {
-  D1DriverType,
-  d1Pool,
-  d1DumboDriver as dumboDriver,
+  DurableObjectsDriverType,
+  durableObjectsPool,
+  durableObjectsDumboDriver as dumboDriver,
 } from '@event-driven-io/dumbo/cloudflare';
 import {
   PongoDatabase,
@@ -16,17 +18,19 @@ import {
 } from '../../../core';
 import { sqliteSQLBuilder } from '../core';
 
-export type D1DatabaseDriverOptions = PongoDriverOptions<typeof dumboDriver> & {
-  database?: D1Database | undefined;
-  transactionOptions?: D1TransactionOptions | undefined;
+export type DurableObjectsDatabaseDriverOptions = PongoDriverOptions<
+  typeof dumboDriver
+> & {
+  sql?: DurableObjectsSqlStorageLike | undefined;
+  transactionOptions?: DurableObjectsTransactionOptions | undefined;
 };
 
-const d1PongoDriver: PongoDriver<
-  PongoDb<D1DriverType>,
+const durableObjectsPongoDriver: PongoDriver<
+  PongoDb<DurableObjectsDriverType>,
   typeof dumboDriver,
-  D1DatabaseDriverOptions
+  DurableObjectsDatabaseDriverOptions
 > = {
-  driverType: D1DriverType,
+  driverType: DurableObjectsDriverType,
   dumboDriver,
   databaseFactory: (options) => {
     const { databaseName, defaultSchemaName } = options;
@@ -43,7 +47,7 @@ const d1PongoDriver: PongoDriver<
       return PongoDatabase({
         ...options,
         transactionOptions: pongoConnectionOptions.transactionOptions,
-        pool: options.pool ?? d1Pool(pongoConnectionOptions),
+        pool: options.pool ?? durableObjectsPool(pongoConnectionOptions),
         sqlBuilderFor: (collection) =>
           sqliteSQLBuilder(collection, options.serializer),
         databaseName,
@@ -51,26 +55,28 @@ const d1PongoDriver: PongoDriver<
       });
     }
 
-    const database =
-      options.database ??
-      (options.connectionOptions && 'database' in options.connectionOptions
-        ? options.connectionOptions.database
+    const sql =
+      options.sql ??
+      (options.connectionOptions && 'sql' in options.connectionOptions
+        ? options.connectionOptions.sql
         : undefined);
 
-    if (!database) {
-      throw new PongoError('D1 database or connection is required');
+    if (!sql) {
+      throw new PongoError(
+        'Durable Objects SQL storage or connection is required',
+      );
     }
 
     const pongoConnectionOptions = withPongoTransactionOptions({
       ...options,
       ...options.connectionOptions,
-      database,
+      sql,
     });
 
     return PongoDatabase({
       ...options,
       transactionOptions: pongoConnectionOptions.transactionOptions,
-      pool: options.pool ?? d1Pool(pongoConnectionOptions),
+      pool: options.pool ?? durableObjectsPool(pongoConnectionOptions),
       sqlBuilderFor: (collection) =>
         sqliteSQLBuilder(collection, options.serializer),
       databaseName,
@@ -79,10 +85,13 @@ const d1PongoDriver: PongoDriver<
   },
 };
 
-export const useD1PongoDriver = () => {
-  pongoDriverRegistry.register(D1DriverType, d1PongoDriver);
+export const useDurableObjectsPongoDriver = () => {
+  pongoDriverRegistry.register(
+    DurableObjectsDriverType,
+    durableObjectsPongoDriver,
+  );
 };
 
-useD1PongoDriver();
+useDurableObjectsPongoDriver();
 
-export { d1PongoDriver as d1Driver, d1PongoDriver as pongoDriver };
+export { durableObjectsPongoDriver as durableObjectsDriver };

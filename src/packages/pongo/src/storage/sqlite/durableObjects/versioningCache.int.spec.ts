@@ -1,7 +1,8 @@
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { pongoClient, type PongoClient, type PongoDb } from '../../..';
-import { d1Driver } from './';
+import { miniflareWithDurableObjectSql } from '../../../e2e/sqlite/durableObjects/durableObjectsTestSetup';
+import { durableObjectsDriver } from './';
 
 type StoredPayload = { n: number };
 type Domain = { value: number };
@@ -15,15 +16,11 @@ describe('versioned collection: id reads, handle and replaceMany keep working', 
   let db: PongoDb;
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    const database = await mf.getD1Database('DB');
+    const setup = await miniflareWithDurableObjectSql();
+    mf = setup.mf;
     client = pongoClient({
-      driver: d1Driver,
-      database,
+      driver: durableObjectsDriver,
+      sql: setup.sql,
     });
     await client.connect();
     db = client.db('db');

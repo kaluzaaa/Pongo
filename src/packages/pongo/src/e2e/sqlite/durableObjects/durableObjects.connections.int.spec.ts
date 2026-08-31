@@ -1,12 +1,15 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import { SQL } from '@event-driven-io/dumbo';
-import { d1Pool } from '@event-driven-io/dumbo/cloudflare';
+import {
+  durableObjectsPool,
+  type DurableObjectsSqlStorageLike,
+} from '@event-driven-io/dumbo/cloudflare';
 import assert from 'assert';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { pongoClient, pongoSchema } from '../../..';
-import { d1Driver as databaseDriver } from '../../../storage/sqlite/d1';
+import { durableObjectsDriver as databaseDriver } from '../../../storage/sqlite/durableObjects';
+import { miniflareWithDurableObjectSql } from './durableObjectsTestSetup';
 
 type User = {
   _id?: string;
@@ -22,30 +25,25 @@ const isNestedTransactionsDisabledError = (error: unknown): boolean =>
   error.errorType === 'InvalidOperationError' &&
   error.message.includes('allowNestedTransactions');
 
-describe('Pongo D1 connections', () => {
+describe('Pongo Durable Objects connections', () => {
   let mf: Miniflare;
-  let database: D1Database;
+  let sql: DurableObjectsSqlStorageLike;
 
   beforeAll(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    ({ mf, sql } = await miniflareWithDurableObjectSql());
   });
 
   afterAll(async () => {
     await mf.dispose();
   });
 
-  it('connects using database passed through connectionOptions', async () => {
+  it('connects using SQL storage passed through connectionOptions', async () => {
     const collectionName = uniqueCollectionName();
     const pongo = pongoClient({
       driver: databaseDriver,
       connectionOptions: {
-        database,
-        transactionOptions: { mode: 'session_based' },
+        sql,
+        transactionOptions: { mode: 'non_atomic' },
       },
     });
 
@@ -61,7 +59,7 @@ describe('Pongo D1 connections', () => {
   });
 
   it('runs against the connection passed through connectionOptions', async () => {
-    const pool = d1Pool({ database });
+    const pool = durableObjectsPool({ sql });
     const collectionName = uniqueCollectionName();
 
     try {
@@ -110,8 +108,8 @@ describe('Pongo D1 connections', () => {
     const pongo = pongoClient({
       driver: databaseDriver,
       connectionOptions: {
-        database,
-        transactionOptions: { mode: 'session_based' },
+        sql,
+        transactionOptions: { mode: 'non_atomic' },
       },
       schema: {
         definition: pongoSchema.client({
@@ -142,7 +140,7 @@ describe('Pongo D1 connections', () => {
         }),
       },
     });
-    const pool = d1Pool({ database });
+    const pool = durableObjectsPool({ sql });
 
     try {
       const db = pongo.db('database');
@@ -192,8 +190,8 @@ describe('Pongo D1 connections', () => {
     }
   });
 
-  it('runs nested Pongo transaction on existing D1 connection without nested transaction options', async () => {
-    const pool = d1Pool({ database });
+  it('runs nested Pongo transaction on existing Durable Objects connection without nested transaction options', async () => {
+    const pool = durableObjectsPool({ sql });
 
     try {
       const connection = await pool.connection();
@@ -202,7 +200,7 @@ describe('Pongo D1 connections', () => {
         driver: databaseDriver,
         connectionOptions: {
           connection,
-          transactionOptions: { mode: 'session_based' },
+          transactionOptions: { mode: 'non_atomic' },
         },
       });
 
@@ -220,8 +218,8 @@ describe('Pongo D1 connections', () => {
     }
   });
 
-  it('respects explicitly disabled nested transactions on existing D1 connection', async () => {
-    const pool = d1Pool({ database });
+  it('respects explicitly disabled nested transactions on existing Durable Objects connection', async () => {
+    const pool = durableObjectsPool({ sql });
 
     try {
       const connection = await pool.connection();
@@ -232,7 +230,7 @@ describe('Pongo D1 connections', () => {
           connection,
           transactionOptions: {
             allowNestedTransactions: false,
-            mode: 'session_based',
+            mode: 'non_atomic',
           },
         },
       });

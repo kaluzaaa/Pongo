@@ -1,6 +1,6 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { DurableObjectsSqlStorageLike } from '@event-driven-io/dumbo/cloudflare';
 import assert from 'assert';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import {
   ObjectId,
@@ -9,7 +9,8 @@ import {
   type PongoCollection,
   type PongoDb,
 } from '../../../';
-import { d1Driver as pongoDriver } from '../../../storage/sqlite/d1';
+import { durableObjectsDriver as pongoDriver } from '../../../storage/sqlite/durableObjects';
+import { miniflareWithDurableObjectSql } from './durableObjectsTestSetup';
 
 type History = { street: string };
 type Address = {
@@ -32,28 +33,24 @@ describe('MongoDB Compatibility Tests', () => {
   let mf: Miniflare;
 
   let client: PongoClient;
-  let database: D1Database;
+  let sql: DurableObjectsSqlStorageLike;
   let pongoDb: PongoDb;
   let users: PongoCollection<User>;
 
   let user: User;
 
-  // SQLite/D1 apply the version guard inside the single write statement, so an
-  // optimistic-concurrency conflict matches no row and is not counted.
+  // SQLite/Durable Objects apply the version guard inside the single write
+  // statement, so an optimistic-concurrency conflict matches no row and is not
+  // counted.
   const matchedCountOnConflict = 0;
 
   beforeAll(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    ({ mf, sql } = await miniflareWithDurableObjectSql());
 
     client = pongoClient({
       driver: pongoDriver,
-      database,
-      transactionOptions: { mode: 'session_based' },
+      sql,
+      transactionOptions: { mode: 'non_atomic' },
     });
     await client.connect();
 

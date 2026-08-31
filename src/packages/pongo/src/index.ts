@@ -9,9 +9,12 @@ pongoDriverRegistry.register(`SQLite:sqlite3`, () =>
   loadPongoClient('sqlite3'),
 );
 pongoDriverRegistry.register(`SQLite:d1`, () => loadPongoClient('d1'));
+pongoDriverRegistry.register(`SQLite:durable-objects`, () =>
+  loadPongoClient('durable-objects'),
+);
 
 export const loadPongoClient = async (
-  path: 'pg' | 'sqlite3' | 'd1',
+  path: 'pg' | 'sqlite3' | 'd1' | 'durable-objects',
 ): Promise<PongoDriverForLoader> => {
   let module;
 
@@ -21,6 +24,14 @@ export const loadPongoClient = async (
     module = await import('./sqlite3');
   } else if (path === 'd1') {
     module = await import('./cloudflare');
+  } else if (path === 'durable-objects') {
+    const module = await import('./cloudflare');
+
+    if (!module.durableObjectsDriver) {
+      throw new PongoError(`Failed to load Pongo client for ${path}`);
+    }
+
+    return module.durableObjectsDriver;
   } else {
     // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
     throw new PongoError(`Unknown path: ${path}`);

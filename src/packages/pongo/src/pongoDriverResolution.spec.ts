@@ -33,6 +33,16 @@ describe('Pongo Driver Registry', () => {
         "Get shouldn't resolve SQLite:d1 driver before it was resolved",
       );
     });
+
+    it('fails to get durable-objects', () => {
+      const resolved = pongoDriverRegistry.tryGet('SQLite:durable-objects');
+
+      assert.equal(
+        resolved,
+        null,
+        "Get shouldn't resolve SQLite:durable-objects driver before it was resolved",
+      );
+    });
   });
 
   describe('Resolves existing drivers', () => {
@@ -53,6 +63,14 @@ describe('Pongo Driver Registry', () => {
 
       assert.ok(resolved, 'Failed to resolve SQLite:d1 driver');
     });
+
+    it('resolves durable-objects', async () => {
+      const resolved = await pongoDriverRegistry.tryResolve(
+        'SQLite:durable-objects',
+      );
+
+      assert.ok(resolved, 'Failed to resolve SQLite:durable-objects driver');
+    });
   });
 
   describe('Gets existing drivers when they were resolved already', () => {
@@ -72,6 +90,12 @@ describe('Pongo Driver Registry', () => {
       const resolved = pongoDriverRegistry.tryGet('SQLite:d1');
 
       assert.ok(resolved, 'Failed to get SQLite:d1 driver');
+    });
+
+    it('gets durable-objects', () => {
+      const resolved = pongoDriverRegistry.tryGet('SQLite:durable-objects');
+
+      assert.ok(resolved, 'Failed to get SQLite:durable-objects driver');
     });
   });
 });
