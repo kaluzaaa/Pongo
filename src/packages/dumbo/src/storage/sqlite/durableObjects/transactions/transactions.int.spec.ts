@@ -1,21 +1,17 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { d1Pool } from '..';
+import { durableObjectsPool } from '..';
 import { SQL } from '../../../../core';
+import type { DurableObjectsSqlStorageLike } from '../connections';
+import { miniflareWithDurableObjectSql } from '../testing';
 
-describe('D1 Transactions', () => {
+describe('Durable Objects Transactions', () => {
   let mf: Miniflare;
-  let database: D1Database;
+  let sql: DurableObjectsSqlStorageLike;
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    ({ mf, sql } = await miniflareWithDurableObjectSql());
   });
 
   afterEach(async () => {
@@ -23,9 +19,9 @@ describe('D1 Transactions', () => {
   });
 
   describe(`transactions with database`, () => {
-    it('throws D1TransactionNotSupportedError when mode is not specified', async () => {
-      const pool = d1Pool({
-        database,
+    it('throws DurableObjectsTransactionNotSupportedError when mode is not specified', async () => {
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: { allowNestedTransactions: true },
       });
       const connection = await pool.connection();
@@ -43,7 +39,7 @@ describe('D1 Transactions', () => {
               );
             }),
           {
-            name: 'D1TransactionNotSupportedError',
+            name: 'DurableObjectsTransactionNotSupportedError',
           },
         );
       } finally {
@@ -52,9 +48,9 @@ describe('D1 Transactions', () => {
       }
     });
 
-    it('throws D1TransactionNotSupportedError when mode is strict', async () => {
-      const pool = d1Pool({
-        database,
+    it('throws DurableObjectsTransactionNotSupportedError when mode is strict', async () => {
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
           mode: 'strict',
@@ -78,7 +74,7 @@ describe('D1 Transactions', () => {
               { mode: 'strict' },
             ),
           {
-            name: 'D1TransactionNotSupportedError',
+            name: 'DurableObjectsTransactionNotSupportedError',
           },
         );
       } finally {
@@ -87,12 +83,12 @@ describe('D1 Transactions', () => {
       }
     });
 
-    it('allows transaction when mode is session_based', async () => {
-      const pool = d1Pool({
-        database,
+    it('allows transaction when mode is non_atomic', async () => {
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -109,7 +105,7 @@ describe('D1 Transactions', () => {
             );
             return (result.rows[0]?.id as number) ?? null;
           },
-          { mode: 'session_based' },
+          { mode: 'non_atomic' },
         );
 
         assert.strictEqual(result, 1);
@@ -120,11 +116,11 @@ describe('D1 Transactions', () => {
     });
 
     it('commits a nested transaction with pool', async () => {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -151,7 +147,7 @@ describe('D1 Transactions', () => {
 
             return result;
           },
-          { mode: 'session_based' },
+          { mode: 'non_atomic' },
         );
 
         assert.strictEqual(result, 1);
@@ -167,11 +163,11 @@ describe('D1 Transactions', () => {
       }
     });
     it('should fail with an error if transaction nested is false', async () => {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: false,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -198,7 +194,7 @@ describe('D1 Transactions', () => {
 
             return result;
           },
-          { mode: 'session_based' },
+          { mode: 'non_atomic' },
         );
       } catch (error) {
         assert.strictEqual(
@@ -212,11 +208,11 @@ describe('D1 Transactions', () => {
     });
 
     it('should try catch and NOT roll back everything when the inner transaction errors for a pooled connection', async () => {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -238,10 +234,10 @@ describe('D1 Transactions', () => {
                 () => {
                   throw new Error('Intentionally throwing');
                 },
-                { mode: 'session_based' },
+                { mode: 'non_atomic' },
               );
             },
-            { mode: 'session_based' },
+            { mode: 'non_atomic' },
           );
         } catch (error) {
           assert.strictEqual(
@@ -254,7 +250,7 @@ describe('D1 Transactions', () => {
         );
 
         // Note:
-        // D1 transactions are not rolling back, as they are not supported
+        // Durable Objects transactions are not rolling back, as they are not supported
         // You need to use batch to have atomic operations
         assert.strictEqual(rows.rows[0]?.count, 1);
       } finally {
@@ -264,11 +260,11 @@ describe('D1 Transactions', () => {
     });
 
     it('should try catch and NOT roll back everything when the outer transactions errors for a pooled connection', async () => {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -298,12 +294,12 @@ describe('D1 Transactions', () => {
                   );
                   return (result.rows[0]?.id as number) ?? null;
                 },
-                { mode: 'session_based' },
+                { mode: 'non_atomic' },
               );
 
               throw new Error('Intentionally throwing');
             },
-            { mode: 'session_based' },
+            { mode: 'non_atomic' },
           );
         } catch (error) {
           // make sure the error is the correct one. catch but let it continue so it doesn't trigger
@@ -318,7 +314,7 @@ describe('D1 Transactions', () => {
         );
 
         // Note:
-        // D1 transactions are not rolling back, as they are not supported
+        // Durable Objects transactions are not rolling back, as they are not supported
         // You need to use batch to have atomic operations
         assert.strictEqual(rows.rows[0]?.count, 1);
       } finally {
@@ -328,11 +324,11 @@ describe('D1 Transactions', () => {
     });
 
     it('commits a nested transaction with singleton pool', async () => {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -356,12 +352,12 @@ describe('D1 Transactions', () => {
                 );
                 return (result.rows[0]?.id as number) ?? null;
               },
-              { mode: 'session_based' },
+              { mode: 'non_atomic' },
             );
 
             return result;
           },
-          { mode: 'session_based' },
+          { mode: 'non_atomic' },
         );
 
         assert.strictEqual(result, 1);
@@ -378,11 +374,11 @@ describe('D1 Transactions', () => {
     });
 
     it('transactions errors inside the nested inner transaction for a singleton should try catch and NOT roll back everything', async () => {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -408,12 +404,12 @@ describe('D1 Transactions', () => {
                 () => {
                   throw new Error('Intentionally throwing');
                 },
-                { mode: 'session_based' },
+                { mode: 'non_atomic' },
               );
 
               return { success: true, result: result };
             },
-            { mode: 'session_based' },
+            { mode: 'non_atomic' },
           );
         } catch (error) {
           assert.strictEqual(
@@ -427,7 +423,7 @@ describe('D1 Transactions', () => {
         );
 
         // Note:
-        // D1 transactions are not rolling back, as they are not supported
+        // Durable Objects transactions are not rolling back, as they are not supported
         // You need to use batch to have atomic operations
         assert.strictEqual(rows.rows[0]?.count, 1);
       } finally {
@@ -437,11 +433,11 @@ describe('D1 Transactions', () => {
     });
 
     it('transactions errors inside the outer transaction for a singleton should try catch and NOT roll back everything', async () => {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        sql,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
+          mode: 'non_atomic',
         },
       });
       const connection = await pool.connection();
@@ -468,12 +464,12 @@ describe('D1 Transactions', () => {
                   );
                   return (result.rows[0]?.id as number) ?? null;
                 },
-                { mode: 'session_based' },
+                { mode: 'non_atomic' },
               );
 
               throw new Error('Intentionally throwing');
             },
-            { mode: 'session_based' },
+            { mode: 'non_atomic' },
           );
         } catch (error) {
           // make sure the error is the correct one. catch but let it continue so it doesn't trigger
@@ -488,7 +484,7 @@ describe('D1 Transactions', () => {
         );
 
         // Note:
-        // D1 transactions are not rolling back, as they are not supported
+        // Durable Objects transactions are not rolling back, as they are not supported
         // You need to use batch to have atomic operations
         assert.strictEqual(rows.rows[0]?.count, 2);
       } finally {

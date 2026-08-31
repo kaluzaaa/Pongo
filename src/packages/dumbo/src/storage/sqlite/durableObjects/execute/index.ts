@@ -1,1 +1,1 @@
-export * from './d1SqlExecutor';
+export * from './durableObjectsSqlExecutor';

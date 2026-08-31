@@ -9,15 +9,21 @@ import type {
 } from '../../../../core';
 import { tracer } from '../../../../core';
 import { sqliteFormatter } from '../../core';
-import type { D1Client, D1DriverType } from '../connections';
+import type {
+  DurableObjectsClient,
+  DurableObjectsDriverType,
+} from '../connections';
 import { mapDurableObjectsError } from '../errors/errorMapper';
 
-export const d1SQLExecutor = (): DbSQLExecutor<D1DriverType, D1Client> => ({
-  driverType: 'SQLite:d1',
+export const durableObjectsSQLExecutor = (): DbSQLExecutor<
+  DurableObjectsDriverType,
+  DurableObjectsClient
+> => ({
+  driverType: 'SQLite:durable-objects',
   formatter: sqliteFormatter,
 
   query: async <Result extends QueryResultRow>(
-    client: D1Client,
+    client: DurableObjectsClient,
     sql: SQL,
     options?: SQLQueryOptions,
   ): Promise<QueryResult<Result>> => {
@@ -30,7 +36,7 @@ export const d1SQLExecutor = (): DbSQLExecutor<D1DriverType, D1Client> => ({
   },
 
   batchQuery: async <Result extends QueryResultRow>(
-    client: D1Client,
+    client: DurableObjectsClient,
     sqls: SQL[],
     options?: SQLQueryOptions,
   ): Promise<QueryResult<Result>[]> => {
@@ -43,7 +49,7 @@ export const d1SQLExecutor = (): DbSQLExecutor<D1DriverType, D1Client> => ({
   },
 
   command: async <Result extends QueryResultRow>(
-    client: D1Client,
+    client: DurableObjectsClient,
     sql: SQL,
     options?: SQLCommandOptions,
   ): Promise<QueryResult<Result>> => {
@@ -56,7 +62,7 @@ export const d1SQLExecutor = (): DbSQLExecutor<D1DriverType, D1Client> => ({
   },
 
   batchCommand: async <Result extends QueryResultRow>(
-    client: D1Client,
+    client: DurableObjectsClient,
     sqls: SQL[],
     options?: BatchSQLCommandOptions,
   ): Promise<QueryResult<Result>[]> => {

@@ -1,23 +1,19 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { BatchCommandNoChangesError, SQL } from '../../../../core';
-import { d1Pool } from '../pool';
+import type { DurableObjectsSqlStorageLike } from '../connections';
+import { durableObjectsPool } from '../pool';
+import { miniflareWithDurableObjectSql } from '../testing';
 
-describe('D1 batchCommand with assertChanges', () => {
+describe('Durable Objects batchCommand with assertChanges', () => {
   let mf: Miniflare;
-  let database: D1Database;
-  let pool: ReturnType<typeof d1Pool>;
+  let sql: DurableObjectsSqlStorageLike;
+  let pool: ReturnType<typeof durableObjectsPool>;
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
-    pool = d1Pool({ database });
+    ({ mf, sql } = await miniflareWithDurableObjectSql());
+    pool = durableObjectsPool({ sql });
 
     await pool.execute.command(
       SQL`CREATE TABLE test_items (id INTEGER PRIMARY KEY, value TEXT)`,

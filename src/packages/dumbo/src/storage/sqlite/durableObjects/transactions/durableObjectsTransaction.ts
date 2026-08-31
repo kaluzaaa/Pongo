@@ -8,48 +8,46 @@ import {
   type DatabaseTransactionOptions,
 } from '../../../../core';
 import {
-  D1DriverType,
-  type D1Client,
-  type D1Connection,
-  type D1SessionOptions,
+  DurableObjectsDriverType,
+  type DurableObjectsClient,
+  type DurableObjectsConnection,
 } from '../connections';
-import { d1SQLExecutor } from '../execute';
+import { durableObjectsSQLExecutor } from '../execute';
 
-export type D1Transaction = DatabaseTransaction<
-  D1Connection,
-  D1TransactionOptions
+export type DurableObjectsTransaction = DatabaseTransaction<
+  DurableObjectsConnection,
+  DurableObjectsTransactionOptions
 >;
 
-export type D1TransactionOptions = DatabaseTransactionOptions & {
-  d1Session?: D1SessionOptions;
-  mode?: D1TransactionMode;
+export type DurableObjectsTransactionOptions = DatabaseTransactionOptions & {
+  mode?: DurableObjectsTransactionMode;
 };
 
-export type D1TransactionMode = 'session_based' | 'strict';
+export type DurableObjectsTransactionMode = 'non_atomic' | 'strict';
 
-export class D1TransactionNotSupportedError extends Error {
+export class DurableObjectsTransactionNotSupportedError extends Error {
   constructor() {
     super(
-      'D1 does not support SQL transactions (BEGIN/COMMIT/ROLLBACK/SAVEPOINT). ' +
-        'Use { mode: "session_based" } to opt-in to session+batch semantics, or use ' +
-        'connection.execute.batchCommand() for atomic multi-statement execution.',
+      'Durable Objects storage does not support SQL transactions (BEGIN/COMMIT/ROLLBACK/SAVEPOINT). ' +
+        'Use { mode: "non_atomic" } to opt-in to no-op transaction semantics, or use ' +
+        'connection.execute.batchCommand() for multi-statement execution.',
     );
-    this.name = 'D1TransactionNotSupportedError';
+    this.name = 'DurableObjectsTransactionNotSupportedError';
   }
 }
 
-export const d1Transaction =
+export const durableObjectsTransaction =
   (
-    connection: () => D1Connection,
+    connection: () => DurableObjectsConnection,
     serializer: JSONSerializer,
-    defaultOptions?: D1TransactionOptions,
+    defaultOptions?: DurableObjectsTransactionOptions,
   ) =>
   (
-    getClient: Promise<D1Client>,
+    getClient: Promise<DurableObjectsClient>,
     options?: {
-      close: (client: D1Client, error?: unknown) => Promise<void>;
-    } & D1TransactionOptions,
-  ): D1Transaction => {
+      close: (client: DurableObjectsClient, error?: unknown) => Promise<void>;
+    } & DurableObjectsTransactionOptions,
+  ): DurableObjectsTransaction => {
     const transactionCounter = transactionNestingCounter();
 
     const allowNestedTransactions =
@@ -58,8 +56,8 @@ export const d1Transaction =
 
     const mode = options?.mode ?? defaultOptions?.mode;
 
-    let client: D1Client | null = null;
-    let sessionClient: D1Client | null = null;
+    let client: DurableObjectsClient | null = null;
+    let activeClient: DurableObjectsClient | null = null;
 
     const getDatabaseClient = async () => {
       if (client) return Promise.resolve(client);
@@ -68,12 +66,12 @@ export const d1Transaction =
       return client;
     };
 
-    const transaction: D1Transaction = {
+    const transaction: DurableObjectsTransaction = {
       connection: connection(),
-      driverType: D1DriverType,
+      driverType: DurableObjectsDriverType,
       begin: async function () {
-        if (mode !== 'session_based') {
-          throw new D1TransactionNotSupportedError();
+        if (mode !== 'non_atomic') {
+          throw new DurableObjectsTransactionNotSupportedError();
         }
 
         const client = await getDatabaseClient();
@@ -87,7 +85,7 @@ export const d1Transaction =
           transactionCounter.increment();
         }
 
-        sessionClient = await client.withSession(options?.d1Session);
+        activeClient = client;
       },
       commit: async function () {
         const client = await getDatabaseClient();
@@ -99,7 +97,7 @@ export const d1Transaction =
 
         try {
           if (allowNestedTransactions) transactionCounter.reset();
-          sessionClient = null;
+          activeClient = null;
         } finally {
           if (options?.close) await options?.close(client);
         }
@@ -113,19 +111,19 @@ export const d1Transaction =
         }
 
         try {
-          sessionClient = null;
+          activeClient = null;
         } finally {
           if (options?.close) await options?.close(client, error);
         }
       },
-      execute: sqlExecutor(d1SQLExecutor(), {
+      execute: sqlExecutor(durableObjectsSQLExecutor(), {
         connect: () => {
-          if (!sessionClient) {
+          if (!activeClient) {
             throw new InvalidOperationError(
               'Transaction has not been started. Call begin() first.',
             );
           }
-          return Promise.resolve(sessionClient);
+          return Promise.resolve(activeClient);
         },
       }),
       withTransaction: (handle, options) =>

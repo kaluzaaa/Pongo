@@ -1,6 +1,3 @@
-export * from './connections';
-import type { D1Database } from '@cloudflare/workers-types';
-import type { D1ConnectionPool } from '../../../cloudflare';
 import {
   dumboDatabaseDriverRegistry,
   type DumboConnectionOptions,
@@ -11,35 +8,46 @@ import {
   sqliteFormatter,
   sqliteMetadata,
 } from '../core';
-import { D1DriverType, type D1Connection } from './connections';
-import { d1Pool, type D1PoolOptions } from './pool';
+import {
+  DurableObjectsDriverType,
+  type DurableObjectsConnection,
+  type DurableObjectsSqlStorageLike,
+} from './connections';
+import {
+  durableObjectsPool,
+  type DurableObjectsConnectionPool,
+  type DurableObjectsPoolOptions,
+} from './pool';
 
-export type D1DumboOptions = D1PoolOptions;
+export type DurableObjectsDumboOptions = DurableObjectsPoolOptions;
 
-export const d1DumboDriver: DumboDatabaseDriver<
-  D1Connection,
-  D1DumboOptions,
-  D1ConnectionPool
+export const durableObjectsDumboDriver: DumboDatabaseDriver<
+  DurableObjectsConnection,
+  DurableObjectsDumboOptions,
+  DurableObjectsConnectionPool
 > = {
-  driverType: D1DriverType,
-  createPool: (options) => d1Pool(options),
+  driverType: DurableObjectsDriverType,
+  createPool: (options) => durableObjectsPool(options),
   sqlFormatter: sqliteFormatter,
   defaultMigratorOptions: DefaultSQLiteMigratorOptions,
   canHandle: (options) => {
-    return options.driverType === D1DriverType && 'database' in options;
+    return options.driverType === DurableObjectsDriverType && 'sql' in options;
   },
   databaseMetadata: sqliteMetadata,
 };
 
-export const useD1DumboDriver = () => {
-  dumboDatabaseDriverRegistry.register(D1DriverType, d1DumboDriver);
+export const useDurableObjectsDumboDriver = () => {
+  dumboDatabaseDriverRegistry.register(
+    DurableObjectsDriverType,
+    durableObjectsDumboDriver,
+  );
 };
 
-export type D1DumboConnectionOptions = DumboConnectionOptions<
-  typeof d1DumboDriver
-> & { database: D1Database };
+export type DurableObjectsDumboConnectionOptions = DumboConnectionOptions<
+  typeof durableObjectsDumboDriver
+> & { sql: DurableObjectsSqlStorageLike };
 
-useD1DumboDriver();
+useDurableObjectsDumboDriver();
 
 export * from './connections';
 export * from './errors';

@@ -1,24 +1,24 @@
 import assert from 'assert';
-import { Miniflare } from 'miniflare';
+import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, it } from 'vitest';
-import { d1DumboDriver, type D1ConnectionPool } from '..';
+import {
+  durableObjectsDumboDriver,
+  type DurableObjectsConnectionPool,
+} from '..';
 import { dumbo } from '../../../..';
 import { count, JSONSerializer, SQL } from '../../../../core';
+import { miniflareWithDurableObjectSql } from '../testing';
 
-describe('D1 SQL Formatter Integration Tests', () => {
+describe('Durable Objects SQL Formatter Integration Tests', () => {
   let mf: Miniflare;
-  let pool: D1ConnectionPool;
+  let pool: DurableObjectsConnectionPool;
 
   beforeAll(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    const database = await mf.getD1Database('DB');
+    const durableObject = await miniflareWithDurableObjectSql();
+    mf = durableObject.mf;
     pool = dumbo({
-      driver: d1DumboDriver,
-      database,
+      driver: durableObjectsDumboDriver,
+      sql: durableObject.sql,
     });
     // Create test table for all tests
     await pool.execute.query(

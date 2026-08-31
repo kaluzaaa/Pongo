@@ -1,2 +1,2 @@
-export * from './d1Client';
-export * from './d1Connection';
+export * from './durableObjectsClient';
+export * from './durableObjectsConnection';

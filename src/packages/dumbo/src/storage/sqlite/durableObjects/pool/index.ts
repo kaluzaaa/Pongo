@@ -1,1 +1,1 @@
-export * from './d1ConnectionPool';
+export * from './durableObjectsConnectionPool';
