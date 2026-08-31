@@ -14,7 +14,8 @@ const bundleDefinitions = {
     pg: /^(?:core\/|storage\/postgresql\/|pg\.ts$)/,
     sqlite: /^(?:core\/|storage\/sqlite\/core\/|sqlite\.ts$)/,
     sqlite3: /^(?:core\/|storage\/sqlite\/(?:core|sqlite3)\/|sqlite3\.ts$)/,
-    cloudflare: /^(?:core\/|storage\/sqlite\/(?:core|d1)\/|cloudflare\.ts$)/,
+    cloudflare:
+      /^(?:core\/|storage\/sqlite\/(?:core|d1)\/|storage\/sqlite\/durableObjects\/(?!testing\/)|cloudflare\.ts$)/,
   },
   pongo: {
     index: /^(?:core\/|storage\/|(?:index|pg|sqlite3|cloudflare)\.ts$)/,
@@ -22,7 +23,8 @@ const bundleDefinitions = {
     cli: /^(?:core\/|commandLine\/|cli\.ts$)/,
     pg: /^(?:core\/|storage\/postgresql\/|pg\.ts$)/,
     sqlite3: /^(?:core\/|storage\/sqlite\/(?:core|sqlite3)\/|sqlite3\.ts$)/,
-    cloudflare: /^(?:core\/|storage\/sqlite\/(?:core|d1)\/|cloudflare\.ts$)/,
+    cloudflare:
+      /^(?:core\/|storage\/sqlite\/(?:core|d1|durableObjects)\/|cloudflare\.ts$)/,
   },
 } as const;
 
@@ -43,7 +45,7 @@ const forbiddenExternalImports: Record<string, Record<string, string[]>> = {
     pg: ['sqlite3'],
     sqlite: ['pg', 'sqlite3'],
     sqlite3: ['pg'],
-    cloudflare: ['pg', 'sqlite3'],
+    cloudflare: ['pg', 'sqlite3', 'miniflare'],
   },
   pongo: {
     index: ['pg', 'sqlite3', 'ansis', 'cli-table3', 'commander'],
@@ -51,7 +53,14 @@ const forbiddenExternalImports: Record<string, Record<string, string[]>> = {
     cli: ['pg', 'sqlite3'],
     pg: ['sqlite3', 'ansis', 'cli-table3', 'commander'],
     sqlite3: ['pg', 'ansis', 'cli-table3', 'commander'],
-    cloudflare: ['pg', 'sqlite3', 'ansis', 'cli-table3', 'commander'],
+    cloudflare: [
+      'pg',
+      'sqlite3',
+      'ansis',
+      'cli-table3',
+      'commander',
+      'miniflare',
+    ],
   },
 };
 
@@ -72,8 +81,8 @@ const reachableFiles = (
     const source = fs.readFileSync(path.join(distDirectory, file), 'utf8');
     const directory = path.posix.dirname(file);
     pending.push(
-      ...[...source.matchAll(localImportPatterns[format])].map(
-        (match) => path.posix.normalize(path.posix.join(directory, match[1])),
+      ...[...source.matchAll(localImportPatterns[format])].map((match) =>
+        path.posix.normalize(path.posix.join(directory, match[1])),
       ),
     );
   }
@@ -146,8 +155,11 @@ describe.each(Object.entries(bundleDefinitions))(
       'keeps forbidden peer imports out of %s graphs',
       (format) => {
         for (const entry of Object.keys(definitions)) {
-          const forbidden = forbiddenExternalImports[packageName]?.[entry] ?? [];
-          const unexpectedImports = [...reachableFiles(distDirectory, entry, format)]
+          const forbidden =
+            forbiddenExternalImports[packageName]?.[entry] ?? [];
+          const unexpectedImports = [
+            ...reachableFiles(distDirectory, entry, format),
+          ]
             .flatMap((file) =>
               externalImports(distDirectory, file, format).map(
                 (specifier) => `${file}: ${specifier}`,
@@ -235,11 +247,13 @@ describe('pongo package types', () => {
         import { pongoDriver as pgDriver } from '${pongoImport}/pg.js';
         import { pongoDriver as sqlite3Driver } from '${pongoImport}/sqlite3.js';
         import { pongoDriver as d1Driver } from '${pongoImport}/cloudflare.js';
+        import { durableObjectsDriver } from '${pongoImport}/cloudflare.js';
 
         const drivers: AnyPongoDriver[] = [
           pgDriver,
           sqlite3Driver,
           d1Driver,
+          durableObjectsDriver,
         ];
 
         void drivers;
@@ -284,11 +298,13 @@ describe('dumbo package types', () => {
         import { pgDumboDriver } from '${dumboImport}/pg.js';
         import { sqlite3DumboDriver } from '${dumboImport}/sqlite3.js';
         import { d1DumboDriver } from '${dumboImport}/cloudflare.js';
+        import { durableObjectsDumboDriver } from '${dumboImport}/cloudflare.js';
 
         const drivers: AnyDumboDatabaseDriver[] = [
           pgDumboDriver,
           sqlite3DumboDriver,
           d1DumboDriver,
+          durableObjectsDumboDriver,
         ];
 
         void drivers;
