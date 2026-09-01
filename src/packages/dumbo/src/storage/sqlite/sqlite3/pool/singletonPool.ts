@@ -10,6 +10,7 @@ import {
   type TransactionResult,
 } from '../../../../core';
 import { guardExclusiveAccess } from '../../../../core/taskProcessing';
+import { createAsyncContext, type AsyncContext } from '../../core';
 import type { AnySQLiteConnection } from '../../core';
 
 export const DEFAULT_SQLITE_MAX_TASK_IDLE_TIME_MS = 30_000;
@@ -18,31 +19,14 @@ export type SQLiteActiveConnection<SQLiteConnectionType> = {
   connection: SQLiteConnectionType;
 };
 
-export type SQLiteConnectionContext<SQLiteConnectionType> = {
-  current: () => SQLiteActiveConnection<SQLiteConnectionType> | undefined;
-  run: <Result>(
-    active: SQLiteActiveConnection<SQLiteConnectionType>,
-    handle: () => Promise<Result>,
-  ) => Promise<Result>;
-};
+export type SQLiteConnectionContext<SQLiteConnectionType> = AsyncContext<
+  SQLiteActiveConnection<SQLiteConnectionType>
+>;
 
 export const createSQLiteConnectionContext = <
   SQLiteConnectionType extends AnySQLiteConnection,
->(): SQLiteConnectionContext<SQLiteConnectionType> | undefined => {
-  if (typeof process === 'undefined') return undefined;
-
-  const asyncHooks = process.getBuiltinModule?.('node:async_hooks');
-  if (!asyncHooks) return undefined;
-
-  const context = new asyncHooks.AsyncLocalStorage<
-    SQLiteActiveConnection<SQLiteConnectionType>
-  >();
-
-  return {
-    current: () => context.getStore(),
-    run: (active, handle) => context.run(active, handle),
-  };
-};
+>(): SQLiteConnectionContext<SQLiteConnectionType> | undefined =>
+  createAsyncContext<SQLiteActiveConnection<SQLiteConnectionType>>();
 
 export type SQLite3SingletonPoolOptions<
   SQLiteConnectionType extends AnySQLiteConnection,
