@@ -3,9 +3,9 @@ import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { JSONSerializer, SQL } from '../../../../core';
-import { d1Pool } from '../pool';
-import { d1Client } from './d1Client';
-import { d1Connection } from './d1Connection';
+import { d1Pool } from '../../d1/pool';
+import { d1Client } from '../../d1/connections/d1Client';
+import { d1Connection } from '../../d1/connections/d1Connection';
 
 describe('Cloudflare d1 pool', () => {
   let mf: Miniflare;

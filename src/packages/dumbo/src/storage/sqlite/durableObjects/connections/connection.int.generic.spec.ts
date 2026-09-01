@@ -2,7 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { d1Client, useD1DumboDriver, type D1DumboOptions } from '..';
+import { d1Client, useD1DumboDriver, type D1DumboOptions } from '../../d1';
 import { JSONSerializer, SQL } from '../../../../core';
 import { dumbo } from '../../../all';
 

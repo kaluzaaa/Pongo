@@ -1,32 +1,32 @@
 import { describe, it } from 'vitest';
 import { JSONSerializer } from '../../../core';
 import { assertRejectsDumboError } from '../../../core/errors/errorAssertions';
-import type { D1Client, D1Connection } from './connections';
-import { d1Pool } from './pool';
-import { d1Transaction } from './transactions';
+import type {
+  DurableObjectsClient,
+  DurableObjectsConnection,
+} from './connections';
+import { durableObjectsPool } from './pool';
+import { durableObjectsTransaction } from './transactions';
 
-describe('D1 errors', () => {
-  it('reports a pool without a database or connection as an InvalidOperationError', async () => {
-    const pool = d1Pool({});
+describe('Durable Objects errors', () => {
+  it('reports a pool without storage or connection as an InvalidOperationError', async () => {
+    const pool = durableObjectsPool({});
 
     await assertRejectsDumboError(() => pool.connection(), {
       errorType: 'InvalidOperationError',
       errorCode: 400,
-      message: 'D1 database or connection is required',
+      message: 'Durable Objects storage or connection is required',
     });
   });
 
   it('reports executing before begin() as an InvalidOperationError', async () => {
-    const client = {
-      withSession: () => Promise.resolve({} as D1Client),
-    } as unknown as D1Client;
+    const client = {} as unknown as DurableObjectsClient;
 
-    const transaction = d1Transaction(
-      () => ({}) as D1Connection,
+    const transaction = durableObjectsTransaction(
+      () => ({}) as DurableObjectsConnection,
       JSONSerializer.from({}),
     )(Promise.resolve(client), {
       close: () => Promise.resolve(),
-      mode: 'session_based',
     });
 
     await assertRejectsDumboError(

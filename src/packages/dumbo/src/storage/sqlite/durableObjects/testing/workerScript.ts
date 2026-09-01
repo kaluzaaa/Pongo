@@ -19,10 +19,18 @@ class RollbackSignal extends Error {
   }
 }
 
+// changes() is read in the same event as the statement, so concurrent Node
+// callers cannot interleave between the two.
 const execute = (storage, query, params) => {
   const cursor = storage.sql.exec(query, ...params);
   const rows = cursor.toArray();
-  return { rows, rowsRead: cursor.rowsRead, rowsWritten: cursor.rowsWritten };
+  const changes = storage.sql.exec('SELECT changes() AS changes').one().changes;
+  return {
+    rows,
+    changes,
+    rowsRead: cursor.rowsRead,
+    rowsWritten: cursor.rowsWritten,
+  };
 };
 
 export class DumboDurableObject extends DurableObject {

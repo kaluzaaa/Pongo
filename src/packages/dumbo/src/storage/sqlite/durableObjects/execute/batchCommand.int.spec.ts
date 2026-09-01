@@ -3,7 +3,7 @@ import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { BatchCommandNoChangesError, SQL } from '../../../../core';
-import { d1Pool } from '../pool';
+import { d1Pool } from '../../d1/pool';
 
 describe('D1 batchCommand with assertChanges', () => {
   let mf: Miniflare;

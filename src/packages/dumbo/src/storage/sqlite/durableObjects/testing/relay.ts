@@ -6,6 +6,7 @@ export type DurableObjectsRelayMessage =
   | {
       type: 'result';
       rows: DurableObjectsSqlRow[];
+      changes: number;
       rowsRead: number;
       rowsWritten: number;
     }
@@ -120,7 +121,11 @@ export const durableObjectsStorageRelay = (): DurableObjectsStorageRelay => {
 
       pushMessage(state, message);
 
-      if (message.type === 'ended') return jsonResponse({ type: 'ack' });
+      if (message.type === 'ended') {
+        // The Node side already holds the state object; drop the registry entry.
+        sessions.delete(id);
+        return jsonResponse({ type: 'ack' });
+      }
 
       return jsonResponse(await nextCommand(state));
     },
@@ -145,6 +150,7 @@ export const durableObjectsStorageRelay = (): DurableObjectsStorageRelay => {
         },
         abort: (error) => {
           state.failure = error;
+          sessions.delete(id);
           for (const waiter of state.messageWaiters.splice(0))
             waiter.reject(error);
           for (const waiter of state.commandWaiters.splice(0))

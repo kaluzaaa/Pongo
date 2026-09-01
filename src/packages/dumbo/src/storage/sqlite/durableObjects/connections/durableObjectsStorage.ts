@@ -15,6 +15,12 @@ export type DurableObjectsSqlCursor<
 > = {
   toArray: () => Row[];
   one: () => Row;
+  /**
+   * Change count of the statement, when the storage computed it in the same
+   * event as the statement (the Node test harness does). workerd cursors do not
+   * carry it; the client then runs `SELECT changes()` right after the statement.
+   */
+  changes?: number | undefined;
 };
 
 export type DurableObjectsSqlStorage = {

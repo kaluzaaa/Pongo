@@ -1,7 +1,7 @@
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, it } from 'vitest';
-import { d1DumboDriver, type D1ConnectionPool } from '..';
+import { d1DumboDriver, type D1ConnectionPool } from '../../d1';
 import { dumbo } from '../../../..';
 import { count, JSONSerializer, SQL } from '../../../../core';
 

@@ -2,7 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { d1Pool } from '..';
+import { d1Pool } from '../../d1';
 import { SQL } from '../../../../core';
 
 describe('D1 Transactions', () => {

@@ -12,7 +12,7 @@ import {
   SQL,
   UniqueConstraintError,
 } from '../../../../core';
-import { d1Pool } from '../pool';
+import { d1Pool } from '../../d1/pool';
 
 describe('D1 error mapping', () => {
   let mf: Miniflare;

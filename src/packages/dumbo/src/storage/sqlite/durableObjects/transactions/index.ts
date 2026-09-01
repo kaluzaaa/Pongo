@@ -1,2 +1,2 @@
-export * from './d1Transaction';
+export * from './durableObjectsTransaction';
 export * from './transactionScope';

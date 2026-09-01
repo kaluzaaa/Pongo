@@ -19,6 +19,7 @@ export type DurableObjectsTestExecResult =
   | {
       ok: true;
       rows: DurableObjectsSqlRow[];
+      changes: number;
       rowsRead: number;
       rowsWritten: number;
     }
@@ -39,6 +40,8 @@ export type RemoteDurableObjectsStorageOptions = {
 };
 
 type ActiveSession = {
+  /** The storage proxy that opened the session; other proxies ignore it. */
+  owner: object;
   relaySession: DurableObjectsRelaySession;
   chain: Promise<void>;
 };
@@ -70,22 +73,24 @@ const rolledBack = (
   message.type === 'rolledBack' ||
   (message.type === 'ended' && message.outcome === 'rolledBack');
 
-const cursorOf = <Row extends DurableObjectsSqlRow>(
-  rows: DurableObjectsSqlRow[],
-  rowsRead: number,
-  rowsWritten: number,
-): DurableObjectsSqlCursor<Row> & {
+const cursorOf = <Row extends DurableObjectsSqlRow>(result: {
+  rows: DurableObjectsSqlRow[];
+  changes: number;
+  rowsRead: number;
+  rowsWritten: number;
+}): DurableObjectsSqlCursor<Row> & {
   rowsRead: number;
   rowsWritten: number;
 } => ({
-  toArray: () => rows as Row[],
+  toArray: () => result.rows as Row[],
   one: () => {
-    if (rows.length !== 1)
-      throw new Error(`Expected exactly one row, got ${rows.length}`);
-    return rows[0] as Row;
+    if (result.rows.length !== 1)
+      throw new Error(`Expected exactly one row, got ${result.rows.length}`);
+    return result.rows[0] as Row;
   },
-  rowsRead,
-  rowsWritten,
+  changes: result.changes,
+  rowsRead: result.rowsRead,
+  rowsWritten: result.rowsWritten,
 });
 
 /**
@@ -97,22 +102,32 @@ export const remoteDurableObjectsStorage = ({
   stub,
   relay,
 }: RemoteDurableObjectsStorageOptions): DurableObjectsStorage => {
+  const owner = {};
   const unscoped: { session: ActiveSession | undefined } = {
     session: undefined,
   };
 
-  const scopeWithSession = (): DurableObjectsTransactionScope | undefined => {
+  const ownSession = (
+    scope: DurableObjectsTransactionScope,
+  ): ActiveSession | undefined => {
+    const session = scope.session as ActiveSession | undefined;
+    return session?.owner === owner ? session : undefined;
+  };
+
+  // Nearest session of this proxy in the scope chain; sessions of other
+  // proxies (other Durable Objects) are skipped.
+  const scopedSession = (): ActiveSession | undefined => {
     let scope = durableObjectsTransactionScope?.current();
     while (scope) {
-      if (scope.session) return scope;
+      const session = ownSession(scope);
+      if (session) return session;
       scope = scope.parent;
     }
     return undefined;
   };
 
   const activeSession = (): ActiveSession | undefined =>
-    (scopeWithSession()?.session as ActiveSession | undefined) ??
-    unscoped.session;
+    scopedSession() ?? unscoped.session;
 
   // One command per message keeps concurrent callers on one session from
   // interleaving their exchanges.
@@ -181,7 +196,11 @@ export const remoteDurableObjectsStorage = ({
 
     expectBegan(await relaySession.nextMessage());
 
-    const session: ActiveSession = { relaySession, chain: Promise.resolve() };
+    const session: ActiveSession = {
+      owner,
+      relaySession,
+      chain: Promise.resolve(),
+    };
     if (scope) scope.session = session;
     else unscoped.session = session;
 
@@ -209,13 +228,13 @@ export const remoteDurableObjectsStorage = ({
           `Expected "result" from the Durable Object, got "${message.type}"`,
         );
 
-      return cursorOf<Row>(message.rows, message.rowsRead, message.rowsWritten);
+      return cursorOf<Row>(message);
     }
 
     const result = await stub.exec(query, bindings);
     if (!result.ok) throw new Error(result.message);
 
-    return cursorOf<Row>(result.rows, result.rowsRead, result.rowsWritten);
+    return cursorOf<Row>(result);
   };
 
   return { sql: { exec }, transaction };

@@ -31,7 +31,12 @@ describe('Durable Objects test harness', () => {
 
   it('runs statements outside a transaction', async () => {
     await exec('CREATE TABLE plain (id INTEGER PRIMARY KEY, name TEXT)');
-    await exec('INSERT INTO plain (id, name) VALUES (?, ?)', 1, 'first');
+    const inserted = await exec(
+      'INSERT INTO plain (id, name) VALUES (?, ?)',
+      1,
+      'first',
+    );
+    assert.strictEqual(inserted.changes, 1);
 
     const all = await exec('SELECT id, name FROM plain');
     assert.deepStrictEqual(all.toArray(), [{ id: 1, name: 'first' }]);
@@ -44,7 +49,8 @@ describe('Durable Objects test harness', () => {
     await exec('CREATE TABLE committing (id INTEGER PRIMARY KEY)');
 
     const result = await storage.transaction(async () => {
-      await exec('INSERT INTO committing (id) VALUES (?)', 1);
+      const inserted = await exec('INSERT INTO committing (id) VALUES (?)', 1);
+      assert.strictEqual(inserted.changes, 1);
       return 'closure result';
     });
 

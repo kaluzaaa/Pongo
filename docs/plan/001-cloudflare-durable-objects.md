@@ -272,20 +272,20 @@ through the built package, so the harness has to be public. It does not import
   routes every call by the transaction scope published by the pool
   (`durableObjectsTransactionScope.current()`, a chain of `{ parent, session? }`):
   - `transaction(closure)`:
-    1. Nearest scope in the chain that owns an active relay session → send
-       `begin` on it (nested transaction).
-    2. Otherwise, if a scope is current (a pool-level transaction with no
-       session yet) → start a new session with `stub.beginTransaction(id)` (fire
+    1. Active session = nearest scope in the chain that owns a relay session,
+       else the unscoped slot (the session of an explicit
+       `pool.transaction().begin()` flow such as a Pongo session). If there is
+       one → send `begin` on it (nested transaction). A scoped call made from
+       inside an explicit flow is nested-from-within in workerd too; a new RPC
+       would block on the input gate.
+    2. Otherwise → start a new session with `stub.beginTransaction(id)` (fire
        and forget; the RPC is queued by the input gate while another transaction
        is open, which is the sibling serialization of experiment 5e) and attach
-       the session to that scope.
-    3. Otherwise (no scope: explicit `pool.transaction().begin()` flows such as
-       Pongo sessions): if the unscoped slot holds an active session → send
-       `begin` on it (nested; a new RPC would block on the input gate); else start
-       a new session and put it in the unscoped slot. Explicit siblings therefore
-       nest in the harness; only scoped (`pool.withTransaction`) siblings are
-       serialized. No copied spec starts explicit siblings.
-    4. Await `began`, run `closure()`, send `commit` (closure resolved) or
+       it to the current scope, or to the unscoped slot when there is no scope.
+       Only scoped (`pool.withTransaction`) siblings are therefore serialized;
+       explicit siblings nest in the harness. No copied spec starts explicit
+       siblings.
+    3. Await `began`, run `closure()`, send `commit` (closure resolved) or
        `rollback` (closure rejected), await `committed` / `rolledBack`, detach the
        session, resolve with the closure result or reject with the closure
        error, mirroring the real API.
@@ -557,3 +557,12 @@ tasks restructured scenario-first.
   byte-identical to their sources apart from the documented import, `build:ts`
   and lint pass; vitest could not run in its sandbox, so the spec runs were done
   outside it: dumbo copies 160 passed / 4 known-red, pongo copies 156 passed.
+- T03 (f9f689c): three defects, all fixed forward in the T04 commit:
+  1. a scoped session was not tied to its proxy, so a second remote storage
+     inside the same scope would have sent SQL to the wrong object → sessions
+     carry an `owner`, foreign sessions are skipped;
+  2. the relay serialized single exchanges, not statement + `changes()` pairs →
+     the object now reads `changes()` in the same event as the statement and
+     the harness cursor exposes it; the client uses it when present (workerd
+     cursors do not have it and keep the synchronous pair);
+  3. relay session entries were never removed → dropped on `ended` and `abort`.
