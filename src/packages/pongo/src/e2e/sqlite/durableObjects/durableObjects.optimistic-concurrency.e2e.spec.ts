@@ -1,4 +1,7 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '@event-driven-io/dumbo/cloudflare';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
@@ -9,7 +12,7 @@ import {
   type PongoCollection,
   type PongoDb,
 } from '../../../';
-import { d1Driver as pongoDriver } from '../../../storage/sqlite/d1';
+import { durableObjectsDriver as pongoDriver } from '../../../storage/sqlite/durableObjects';
 
 type History = { street: string };
 type Address = {
@@ -29,10 +32,9 @@ type User = {
 };
 
 describe('MongoDB Compatibility Tests', () => {
-  let mf: Miniflare;
+  let env: DurableObjectsMiniflareEnvironment;
 
   let client: PongoClient;
-  let database: D1Database;
   let pongoDb: PongoDb;
   let users: PongoCollection<User>;
 
@@ -43,17 +45,11 @@ describe('MongoDB Compatibility Tests', () => {
   const matchedCountOnConflict = 0;
 
   beforeAll(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    env = await durableObjectsMiniflare(Miniflare);
 
     client = pongoClient({
       driver: pongoDriver,
-      database,
-      transactionOptions: { mode: 'session_based' },
+      storage: env.storage,
     });
     await client.connect();
 
@@ -71,7 +67,7 @@ describe('MongoDB Compatibility Tests', () => {
 
   afterAll(async () => {
     await client.close();
-    await mf.dispose();
+    await env.dispose();
   });
 
   describe('Insert Operations', () => {

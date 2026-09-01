@@ -1,5 +1,8 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import { JSONSerializer, mapColumnToJSON, SQL } from '@event-driven-io/dumbo';
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '@event-driven-io/dumbo/cloudflare';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { v7 as uuid } from 'uuid';
@@ -18,7 +21,7 @@ import {
   type PongoDb,
 } from '../../..';
 import { MongoClient, type Db } from '../../../shim';
-import { d1Driver as databaseDriver } from '../../../storage/sqlite/d1';
+import { durableObjectsDriver as databaseDriver } from '../../../storage/sqlite/durableObjects';
 
 type History = { street: string };
 type Address = {
@@ -43,32 +46,24 @@ type SpecialCharacterWriteDocument = InsertOneSpecialCharacterDocument & {
 };
 
 describe('SQLite MongoDB Compatibility Tests', () => {
-  let mf: Miniflare;
+  let env: DurableObjectsMiniflareEnvironment;
 
   let client: PongoClient;
   let shim: MongoClient;
 
-  let database: D1Database;
   let pongoDb: PongoDb;
   let mongoDb: Db;
 
   beforeAll(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    env = await durableObjectsMiniflare(Miniflare);
 
     client = pongoClient({
       driver: databaseDriver,
-      database,
-      transactionOptions: { mode: 'session_based' },
+      storage: env.storage,
     });
     shim = new MongoClient({
       driver: databaseDriver,
-      database,
-      transactionOptions: { mode: 'session_based' },
+      storage: env.storage,
     });
     await client.connect();
     await shim.connect();
@@ -82,7 +77,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
   afterAll(async () => {
     await client.close();
     await shim.close();
-    await mf.dispose();
+    await env.dispose();
   });
 
   describe('FindOne', () => {
@@ -1294,7 +1289,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should access typed collection and perform operation', async () => {
       const typedClient = pongoClient({
         driver: databaseDriver,
-        database,
+        storage: env.storage,
         schema: { definition: schema },
       });
       try {
@@ -1321,7 +1316,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should access collection by name and perform operation', async () => {
       const typedClient = pongoClient({
         driver: databaseDriver,
-        database,
+        storage: env.storage,
         schema: { definition: schema },
       });
       try {
@@ -1350,7 +1345,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should serialize and deserialize Date objects with custom serialization settings', async () => {
       const client = pongoClient({
         driver: databaseDriver,
-        database,
+        storage: env.storage,
         serialization: { options: { parseDates: true } },
       });
       try {
@@ -1406,7 +1401,7 @@ describe('SQLite MongoDB Compatibility Tests', () => {
     it('should serialize and deserialize bigint objects with custom serialization settings', async () => {
       const client = pongoClient({
         driver: databaseDriver,
-        database,
+        storage: env.storage,
         serialization: { options: { parseBigInts: true } },
       });
       try {
