@@ -47,3 +47,4 @@ export * from './execute';
 export * from './formatter';
 export * from './pool';
 export * from './transactions';
+export * from './testing';

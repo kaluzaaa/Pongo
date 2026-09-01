@@ -91,14 +91,15 @@ carries the `durableObjects` / `DurableObjects` prefix so the `export *` in
   test proxy. The cursor subset is `{ toArray(); one() }`.
 - `durableObjectsClient({ storage, serializer })` → `DurableObjectsClient`
   (`SQLiteClient & { storage }`).
-  - Every operation (`query`, `batchQuery`, `command`, `batchCommand`) runs under
-    one client-level lock (a promise chain), because Dumbo allows writes through
-    `execute.query` and `command` needs two `exec` calls (experiment 2b rules out
-    one multi-statement call with parameters). The lock keeps the statement and
-    its `SELECT changes()` adjacent and keeps batches contiguous.
-  - `query` = `(await storage.sql.exec(...)).toArray()`.
+  - `query` = `storage.sql.exec(...).toArray()`.
   - `command` = `exec(statement)` then `exec('SELECT changes() AS changes')` for
-    `rowCount`.
+    `rowCount` (experiment 2b rules out one multi-statement call with
+    parameters). Inside a Durable Object `exec` is synchronous and the client
+    calls the pair without an `await` between them, so the pair is atomic. When
+    `exec` returns a promise (the Node test proxy) the client awaits it; there
+    the harness serializes calls per relay session. No client-level lock: a lock
+    held by a call that waits on the input gate (the harness's "other event")
+    would deadlock the open transaction.
   - `batchQuery` / `batchCommand` run statements one by one; `batchCommand`
     throws `BatchCommandNoChangesError(i)` on `assertChanges` like D1.
   - Bindings: `boolean` → `1`/`0` (experiment 3). The formatter already maps
@@ -533,8 +534,11 @@ Blocking defects and resolutions:
    two driver imports at `../../sqlite3`.
 2. Deleting `execute/index.ts` before its consumers are rewritten breaks the
    build → the driver refactor is one task (T04) and one commit.
-3. The client lock covered only commands while `execute.query` can write → the
-   lock covers every client operation.
+3. The client lock covered only commands while `execute.query` can write →
+   resolved after the review by dropping the lock: the production path runs
+   statement and `changes()` synchronously (atomic by construction), the harness
+   serializes per session. A lock would deadlock the harness when a call that
+   emulates another event waits on the input gate.
 4. 20 concurrent `connection.withTransaction` calls nest instead of serializing
    → rejected as a defect: the scenario asserts the row count, which holds;
    nesting on a shared connection object is Dumbo's contract
@@ -546,3 +550,10 @@ Blocking defects and resolutions:
 Additional: explicit-flow nesting rule added to the harness routing (unscoped
 session → nested `begin`); harness transport limitation stated (no BLOBs);
 tasks restructured scenario-first.
+
+### Task reviews
+
+- T01, T02 (7fc1f8f, 7a06854): no defects. Codex confirmed the 29 copies are
+  byte-identical to their sources apart from the documented import, `build:ts`
+  and lint pass; vitest could not run in its sandbox, so the spec runs were done
+  outside it: dumbo copies 160 passed / 4 known-red, pongo copies 156 passed.
