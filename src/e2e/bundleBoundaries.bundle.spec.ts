@@ -14,7 +14,8 @@ const bundleDefinitions = {
     pg: /^(?:core\/|storage\/postgresql\/|pg\.ts$)/,
     sqlite: /^(?:core\/|storage\/sqlite\/core\/|sqlite\.ts$)/,
     sqlite3: /^(?:core\/|storage\/sqlite\/(?:core|sqlite3)\/|sqlite3\.ts$)/,
-    cloudflare: /^(?:core\/|storage\/sqlite\/(?:core|d1)\/|cloudflare\.ts$)/,
+    cloudflare:
+      /^(?:core\/|storage\/sqlite\/(?:core|d1|durableObjects)\/|cloudflare\.ts$)/,
   },
   pongo: {
     index: /^(?:core\/|storage\/|(?:index|pg|sqlite3|cloudflare)\.ts$)/,
@@ -22,7 +23,8 @@ const bundleDefinitions = {
     cli: /^(?:core\/|commandLine\/|cli\.ts$)/,
     pg: /^(?:core\/|storage\/postgresql\/|pg\.ts$)/,
     sqlite3: /^(?:core\/|storage\/sqlite\/(?:core|sqlite3)\/|sqlite3\.ts$)/,
-    cloudflare: /^(?:core\/|storage\/sqlite\/(?:core|d1)\/|cloudflare\.ts$)/,
+    cloudflare:
+      /^(?:core\/|storage\/sqlite\/(?:core|d1|durableObjects)\/|cloudflare\.ts$)/,
   },
 } as const;
 
@@ -234,12 +236,16 @@ describe('pongo package types', () => {
         import type { AnyPongoDriver } from '${pongoImport}/index.js';
         import { pongoDriver as pgDriver } from '${pongoImport}/pg.js';
         import { pongoDriver as sqlite3Driver } from '${pongoImport}/sqlite3.js';
-        import { pongoDriver as d1Driver } from '${pongoImport}/cloudflare.js';
+        import {
+          durableObjectsDriver,
+          pongoDriver as d1Driver,
+        } from '${pongoImport}/cloudflare.js';
 
         const drivers: AnyPongoDriver[] = [
           pgDriver,
           sqlite3Driver,
           d1Driver,
+          durableObjectsDriver,
         ];
 
         void drivers;
@@ -283,12 +289,16 @@ describe('dumbo package types', () => {
         import type { AnyDumboDatabaseDriver } from '${dumboImport}/index.js';
         import { pgDumboDriver } from '${dumboImport}/pg.js';
         import { sqlite3DumboDriver } from '${dumboImport}/sqlite3.js';
-        import { d1DumboDriver } from '${dumboImport}/cloudflare.js';
+        import {
+          d1DumboDriver,
+          durableObjectsDumboDriver,
+        } from '${dumboImport}/cloudflare.js';
 
         const drivers: AnyDumboDatabaseDriver[] = [
           pgDumboDriver,
           sqlite3DumboDriver,
           d1DumboDriver,
+          durableObjectsDumboDriver,
         ];
 
         void drivers;
