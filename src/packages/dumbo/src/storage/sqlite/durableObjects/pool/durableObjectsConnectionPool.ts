@@ -135,13 +135,19 @@ export const durableObjectsPool = (
       return transactions.transaction(transactionOptions);
     },
     withTransaction: (handle, transactionOptions) => {
-      if (closed) return Promise.reject(closedError());
+      // Through the singleton's operation guard, so close() waits for the
+      // transaction and a forced close aborts its context.
+      const run = () =>
+        inner.withConnection(
+          (connection, context) =>
+            isolated(connection).withTransaction(
+              (transaction) => handle(transaction, context),
+              { ...transactionOptions, abort: context.abort },
+            ),
+          transactionOptions,
+        );
 
-      return scope
-        ? scope.run({ parent: scope.current() }, () =>
-            transactions.withTransaction(handle, transactionOptions),
-          )
-        : transactions.withTransaction(handle, transactionOptions);
+      return scope ? scope.run({ parent: scope.current() }, run) : run();
     },
     close: async (closeOptions) => {
       closed = true;

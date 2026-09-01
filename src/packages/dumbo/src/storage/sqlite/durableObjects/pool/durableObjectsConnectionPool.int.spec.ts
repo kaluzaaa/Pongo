@@ -91,4 +91,36 @@ describe('Durable Objects connection pool', () => {
       [1],
     );
   });
+
+  it('waits for an active transaction before a graceful close completes', async () => {
+    let releaseTransaction: () => void = () => {};
+    let transactionEntered: () => void = () => {};
+    const canFinish = new Promise<void>((resolve) => {
+      releaseTransaction = resolve;
+    });
+    const isInside = new Promise<void>((resolve) => {
+      transactionEntered = resolve;
+    });
+
+    const transaction = pool.withTransaction(async (tx) => {
+      transactionEntered();
+      await tx.execute.command(SQL`INSERT INTO siblings (id) VALUES (1)`);
+      await canFinish;
+    });
+
+    await isInside;
+
+    let closed = false;
+    const closing = pool.close().then(() => {
+      closed = true;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.strictEqual(closed, false);
+
+    releaseTransaction();
+    await transaction;
+    await closing;
+    assert.strictEqual(closed, true);
+  });
 });

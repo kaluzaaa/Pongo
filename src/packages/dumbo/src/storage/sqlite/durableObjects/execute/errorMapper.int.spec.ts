@@ -100,7 +100,8 @@ describe('Durable Objects error mapping', () => {
     it('maps foreign key violation to ForeignKeyViolationError', async () => {
       const pool = durableObjectsPool({ storage: env.storage });
       try {
-        // SQLite/D1 has foreign keys disabled by default
+        // Durable Objects enable foreign keys by default; set it anyway to
+        // keep the scenario independent of the platform default
         await pool.execute.command(SQL`PRAGMA foreign_keys = ON`);
         await pool.execute.command(
           SQL`CREATE TABLE IF NOT EXISTS test_parent (id INTEGER PRIMARY KEY)`,
@@ -254,7 +255,7 @@ describe('Durable Objects error mapping', () => {
   });
 
   describe('preserves inner error', () => {
-    it('wraps original D1 error as innerError', async () => {
+    it('wraps original Durable Objects error as innerError', async () => {
       const pool = durableObjectsPool({ storage: env.storage });
       try {
         await pool.execute.command(
@@ -270,7 +271,7 @@ describe('Durable Objects error mapping', () => {
             assert.ok(DumboError.isInstanceOf(error));
             assert.ok(error.innerError);
             assert.ok(error.innerError instanceof Error);
-            // D1 errors embed constraint info in the message
+            // workerd errors embed constraint info in the message
             assert.ok(
               error.innerError.message
                 .toUpperCase()

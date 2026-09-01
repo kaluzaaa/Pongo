@@ -54,6 +54,7 @@ describe('Durable Objects SQLite pool', () => {
     const pool = dumbo({
       driverType: `SQLite:durable-objects`,
       storage,
+      singleton: true,
     });
     const connection = await pool.connection();
     const otherConnection = await pool.connection();
