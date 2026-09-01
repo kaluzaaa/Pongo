@@ -107,12 +107,12 @@ export const remoteDurableObjectsStorage = ({
     session: undefined,
   };
 
+  // A scope holds one session per storage proxy, so two proxies (two objects)
+  // used inside one transaction flow do not overwrite each other.
   const ownSession = (
     scope: DurableObjectsTransactionScope,
-  ): ActiveSession | undefined => {
-    const session = scope.session as ActiveSession | undefined;
-    return session?.owner === owner ? session : undefined;
-  };
+  ): ActiveSession | undefined =>
+    scope.sessions?.get(owner) as ActiveSession | undefined;
 
   // Nearest session of this proxy in the scope chain; sessions of other
   // proxies (other Durable Objects) are skipped.
@@ -194,20 +194,34 @@ export const remoteDurableObjectsStorage = ({
       .beginTransaction(id)
       .catch((error: unknown) => relaySession.abort(toError(error)));
 
-    expectBegan(await relaySession.nextMessage());
-
+    // The session is active from this point: a statement issued by the same
+    // flow before `began` arrives (a nested-by-counter participant of a shared
+    // connection transaction) queues on the chain instead of leaving as a
+    // separate event that the input gate would hold until the transaction ends.
+    const started = relaySession.nextMessage().then(expectBegan);
     const session: ActiveSession = {
       owner,
       relaySession,
-      chain: Promise.resolve(),
+      chain: started.then(
+        () => undefined,
+        () => undefined,
+      ),
     };
-    if (scope) scope.session = session;
+    const detach = () => {
+      if (scope) scope.sessions?.delete(owner);
+      else unscoped.session = undefined;
+    };
+    if (scope) (scope.sessions ??= new Map()).set(owner, session);
     else unscoped.session = session;
 
-    return finish(session, closure, () => {
-      if (scope) scope.session = undefined;
-      else unscoped.session = undefined;
-    });
+    try {
+      await started;
+    } catch (error) {
+      detach();
+      throw error;
+    }
+
+    return finish(session, closure, detach);
   };
 
   const exec = async <Row extends DurableObjectsSqlRow>(

@@ -1,33 +1,37 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { d1Client, useD1DumboDriver, type D1DumboOptions } from '../../d1';
-import { JSONSerializer, SQL } from '../../../../core';
 import { dumbo } from '../../../all';
+import { JSONSerializer, SQL } from '../../../../core';
+import {
+  durableObjectsClient,
+  useDurableObjectsDumboDriver,
+  type DurableObjectsDumboOptions,
+} from '..';
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '../testing';
+import type { DurableObjectsStorage } from './durableObjectsStorage';
 
-describe('D1 SQLite pool', () => {
-  let mf: Miniflare;
-  let database: D1Database;
-  useD1DumboDriver();
+describe('Durable Objects SQLite pool', () => {
+  let env: DurableObjectsMiniflareEnvironment;
+  let storage: DurableObjectsStorage;
+  useDurableObjectsDumboDriver();
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    env = await durableObjectsMiniflare(Miniflare);
+    storage = env.storage;
   });
 
   afterEach(async () => {
-    await mf.dispose();
+    await env.dispose();
   });
 
   it('returns the new connection each time', async () => {
     const pool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     const connection = await pool.connection();
     const otherConnection = await pool.connection();
@@ -48,9 +52,8 @@ describe('D1 SQLite pool', () => {
 
   it('for singleton setting returns the singleton connection', async () => {
     const pool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
-      singleton: true,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     const connection = await pool.connection();
     const otherConnection = await pool.connection();
@@ -71,8 +74,8 @@ describe('D1 SQLite pool', () => {
 
   it('connects using default pool', async () => {
     const pool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     const connection = await pool.connection();
 
@@ -88,9 +91,9 @@ describe('D1 SQLite pool', () => {
   });
 
   it('connects using client', async () => {
-    const options: D1DumboOptions = {
-      driverType: `SQLite:d1`,
-      database,
+    const options: DurableObjectsDumboOptions = {
+      driverType: `SQLite:durable-objects`,
+      storage,
     };
 
     const pool = dumbo(options);
@@ -105,12 +108,15 @@ describe('D1 SQLite pool', () => {
   });
 
   it('connects using ambient client', async () => {
-    const existingClient = d1Client({ database, serializer: JSONSerializer });
+    const existingClient = durableObjectsClient({
+      storage,
+      serializer: JSONSerializer,
+    });
     await existingClient.connect();
 
     const pool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
       client: existingClient,
     });
     const connection = await pool.connection();
@@ -126,15 +132,15 @@ describe('D1 SQLite pool', () => {
 
   it('connects using connected ambient connected connection', async () => {
     const ambientPool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
     await ambientConnection.open();
 
     const pool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
       connection: ambientConnection,
     });
 
@@ -149,14 +155,14 @@ describe('D1 SQLite pool', () => {
 
   it('connects using connected ambient not-connected connection', async () => {
     const ambientPool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
 
     const pool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
       connection: ambientConnection,
     });
 
@@ -171,8 +177,8 @@ describe('D1 SQLite pool', () => {
 
   it('connects using ambient connected connection with transaction', async () => {
     const ambientPool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
     await ambientConnection.open();
@@ -180,8 +186,8 @@ describe('D1 SQLite pool', () => {
     try {
       await ambientConnection.withTransaction<void>(async () => {
         const pool = dumbo({
-          driverType: `SQLite:d1`,
-          database,
+          driverType: `SQLite:durable-objects`,
+          storage,
           connection: ambientConnection,
         });
         try {
@@ -200,16 +206,16 @@ describe('D1 SQLite pool', () => {
 
   it('connects using ambient not-connected connection with transaction', async () => {
     const ambientPool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
 
     try {
       await ambientConnection.withTransaction<void>(async () => {
         const pool = dumbo({
-          driverType: `SQLite:d1`,
-          database,
+          driverType: `SQLite:durable-objects`,
+          storage,
           connection: ambientConnection,
         });
         try {
@@ -228,14 +234,14 @@ describe('D1 SQLite pool', () => {
 
   it('connects using ambient connection in withConnection scope', async () => {
     const ambientPool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     try {
       await ambientPool.withConnection(async (ambientConnection) => {
         const pool = dumbo({
-          driverType: `SQLite:d1`,
-          database,
+          driverType: `SQLite:durable-objects`,
+          storage,
           connection: ambientConnection,
         });
         try {
@@ -253,15 +259,15 @@ describe('D1 SQLite pool', () => {
 
   it('connects using ambient connection in withConnection and withTransaction scope', async () => {
     const ambientPool = dumbo({
-      driverType: `SQLite:d1`,
-      database,
+      driverType: `SQLite:durable-objects`,
+      storage,
     });
     try {
       await ambientPool.withConnection((ambientConnection) =>
         ambientConnection.withTransaction<void>(async () => {
           const pool = dumbo({
-            driverType: `SQLite:d1`,
-            database,
+            driverType: `SQLite:durable-objects`,
+            storage,
             connection: ambientConnection,
           });
           try {

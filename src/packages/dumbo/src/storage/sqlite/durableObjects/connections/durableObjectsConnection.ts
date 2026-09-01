@@ -35,9 +35,16 @@ export type DurableObjectsConnectionOptions =
       serializer: JSONSerializer;
       transaction?: DurableObjectsTransaction;
     })
+  | (SQLiteConnectionOptions<DurableObjectsConnection> & {
+      client: DurableObjectsClient;
+      connection?: never;
+      storage?: DurableObjectsStorage | undefined;
+      serializer: JSONSerializer;
+      transaction?: DurableObjectsTransaction;
+    })
   | (SQLiteConnectionOptions<DurableObjectsConnection> &
       DurableObjectsClientOptions & {
-        client?: DurableObjectsClient;
+        client?: never;
         connection?: never;
         transaction?: DurableObjectsTransaction;
       });
@@ -49,10 +56,7 @@ export const durableObjectsConnection = (
   options.transaction?.connection ??
   sqliteAmbientClientConnection<DurableObjectsConnection>({
     driverType: DurableObjectsDriverType,
-    client:
-      'client' in options && options.client
-        ? options.client
-        : durableObjectsClient(options),
+    client: options.client ?? durableObjectsClient(options),
     initTransaction: (connection) =>
       durableObjectsTransaction(
         connection,

@@ -1,24 +1,26 @@
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, it } from 'vitest';
-import { d1DumboDriver, type D1ConnectionPool } from '../../d1';
+import {
+  durableObjectsDumboDriver,
+  type DurableObjectsConnectionPool,
+} from '..';
 import { dumbo } from '../../../..';
 import { count, JSONSerializer, SQL } from '../../../../core';
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '../testing';
 
-describe('D1 SQL Formatter Integration Tests', () => {
-  let mf: Miniflare;
-  let pool: D1ConnectionPool;
+describe('Durable Objects SQL Formatter Integration Tests', () => {
+  let env: DurableObjectsMiniflareEnvironment;
+  let pool: DurableObjectsConnectionPool;
 
   beforeAll(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    const database = await mf.getD1Database('DB');
+    env = await durableObjectsMiniflare(Miniflare);
     pool = dumbo({
-      driver: d1DumboDriver,
-      database,
+      driver: durableObjectsDumboDriver,
+      storage: env.storage,
     });
     // Create test table for all tests
     await pool.execute.query(
@@ -33,7 +35,7 @@ describe('D1 SQL Formatter Integration Tests', () => {
 
   afterAll(async () => {
     await pool.close();
-    await mf.dispose();
+    await env.dispose();
   });
 
   describe('Direct Array Handling', () => {

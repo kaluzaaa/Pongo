@@ -1,32 +1,32 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { JSONSerializer, SQL } from '../../../../core';
-import { d1Pool } from '../../d1/pool';
-import { d1Client } from '../../d1/connections/d1Client';
-import { d1Connection } from '../../d1/connections/d1Connection';
+import { durableObjectsPool } from '../pool';
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '../testing';
+import { durableObjectsClient } from './durableObjectsClient';
+import { durableObjectsConnection } from './durableObjectsConnection';
+import type { DurableObjectsStorage } from './durableObjectsStorage';
 
-describe('Cloudflare d1 pool', () => {
-  let mf: Miniflare;
-  let database: D1Database;
+describe('Durable Objects pool', () => {
+  let env: DurableObjectsMiniflareEnvironment;
+  let storage: DurableObjectsStorage;
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    env = await durableObjectsMiniflare(Miniflare);
+    storage = env.storage;
   });
 
   afterEach(async () => {
-    await mf.dispose();
+    await env.dispose();
   });
 
   it('returns the singleton connection', async () => {
-    const pool = d1Pool({
-      database,
+    const pool = durableObjectsPool({
+      storage,
     });
     const connection = await pool.connection();
     const otherConnection = await pool.connection();
@@ -42,8 +42,8 @@ describe('Cloudflare d1 pool', () => {
     }
   });
   it('calls SQL correctly using default config', async () => {
-    const pool = d1Pool({
-      database,
+    const pool = durableObjectsPool({
+      storage,
     });
     const connection = await pool.connection();
 
@@ -59,8 +59,8 @@ describe('Cloudflare d1 pool', () => {
   });
 
   it('connects using client', async () => {
-    const pool = d1Pool({
-      database,
+    const pool = durableObjectsPool({
+      storage,
     });
     const connection = await pool.connection();
 
@@ -73,11 +73,14 @@ describe('Cloudflare d1 pool', () => {
   });
 
   it('connects using ambient client', async () => {
-    const existingClient = d1Client({ database, serializer: JSONSerializer });
+    const existingClient = durableObjectsClient({
+      storage,
+      serializer: JSONSerializer,
+    });
     await existingClient.connect();
 
-    const pool = d1Pool({
-      database,
+    const pool = durableObjectsPool({
+      storage,
       client: existingClient,
     });
     const connection = await pool.connection();
@@ -92,14 +95,14 @@ describe('Cloudflare d1 pool', () => {
   });
 
   it('connects using connected ambient connected connection from pool', async () => {
-    const ambientPool = d1Pool({
-      database,
+    const ambientPool = durableObjectsPool({
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
     await ambientConnection.open();
 
-    const pool = d1Pool({
-      database,
+    const pool = durableObjectsPool({
+      storage,
       connection: ambientConnection,
     });
 
@@ -113,15 +116,15 @@ describe('Cloudflare d1 pool', () => {
   });
 
   it('connects using connected ambient connected connection', async () => {
-    const ambientConnection = d1Connection({
-      database,
+    const ambientConnection = durableObjectsConnection({
+      storage,
       serializer: JSONSerializer,
     });
     await ambientConnection.open();
 
     try {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        storage,
         connection: ambientConnection,
       });
 
@@ -138,15 +141,15 @@ describe('Cloudflare d1 pool', () => {
   });
 
   it('withConnection on ambient pool does not close the ambient connection', async () => {
-    const ambientConnection = d1Connection({
-      database,
+    const ambientConnection = durableObjectsConnection({
+      storage,
       serializer: JSONSerializer,
     });
     await ambientConnection.open();
 
     try {
-      const pool = d1Pool({
-        database,
+      const pool = durableObjectsPool({
+        storage,
         connection: ambientConnection,
       });
 
@@ -163,13 +166,13 @@ describe('Cloudflare d1 pool', () => {
   });
 
   it('connects using connected ambient not-connected connection', async () => {
-    const ambientPool = d1Pool({
-      database,
+    const ambientPool = durableObjectsPool({
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
 
-    const pool = d1Pool({
-      database,
+    const pool = durableObjectsPool({
+      storage,
       connection: ambientConnection,
     });
 
@@ -182,18 +185,17 @@ describe('Cloudflare d1 pool', () => {
     }
   });
 
-  it('connects using ambient connected connection with transaction and session_based mode', async () => {
-    const ambientPool = d1Pool({
-      database,
-      transactionOptions: { mode: 'session_based' },
+  it('connects using ambient connected connection with transaction', async () => {
+    const ambientPool = durableObjectsPool({
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
     await ambientConnection.open();
 
     try {
       await ambientConnection.withTransaction(async () => {
-        const pool = d1Pool({
-          database,
+        const pool = durableObjectsPool({
+          storage,
           connection: ambientConnection,
         });
         try {
@@ -210,19 +212,17 @@ describe('Cloudflare d1 pool', () => {
     }
   });
 
-  it('connects using ambient not-connected connection with transaction and session_based mode', async () => {
-    const ambientPool = d1Pool({
-      database,
-      transactionOptions: { mode: 'session_based' },
+  it('connects using ambient not-connected connection with transaction', async () => {
+    const ambientPool = durableObjectsPool({
+      storage,
     });
     const ambientConnection = await ambientPool.connection();
 
     try {
       await ambientConnection.withTransaction(async () => {
-        const pool = d1Pool({
-          database,
+        const pool = durableObjectsPool({
+          storage,
           connection: ambientConnection,
-          transactionOptions: { mode: 'session_based' },
         });
         try {
           await pool.execute.query(SQL`SELECT 1`);
@@ -239,13 +239,13 @@ describe('Cloudflare d1 pool', () => {
   });
 
   it('connects using ambient connection in withConnection scope', async () => {
-    const ambientPool = d1Pool({
-      database,
+    const ambientPool = durableObjectsPool({
+      storage,
     });
     try {
       await ambientPool.withConnection(async (ambientConnection) => {
-        const pool = d1Pool({
-          database,
+        const pool = durableObjectsPool({
+          storage,
           connection: ambientConnection,
         });
         try {
@@ -261,27 +261,23 @@ describe('Cloudflare d1 pool', () => {
     }
   });
 
-  it('connects using ambient connection in withConnection and withTransaction scope and session_based mode', async () => {
-    const ambientPool = d1Pool({
-      database,
-      transactionOptions: { mode: 'session_based' },
+  it('connects using ambient connection in withConnection and withTransaction scope', async () => {
+    const ambientPool = durableObjectsPool({
+      storage,
     });
     try {
       await ambientPool.withConnection((ambientConnection) =>
-        ambientConnection.withTransaction(
-          async () => {
-            const pool = d1Pool({
-              database,
-              connection: ambientConnection,
-            });
-            try {
-              await pool.execute.query(SQL`SELECT 1`);
-            } finally {
-              await pool.close();
-            }
-          },
-          { mode: 'session_based' },
-        ),
+        ambientConnection.withTransaction(async () => {
+          const pool = durableObjectsPool({
+            storage,
+            connection: ambientConnection,
+          });
+          try {
+            await pool.execute.query(SQL`SELECT 1`);
+          } finally {
+            await pool.close();
+          }
+        }),
       );
     } finally {
       await ambientPool.close();

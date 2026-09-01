@@ -178,4 +178,40 @@ describe('Durable Objects test harness', () => {
       [1, 3],
     );
   });
+
+  it('keeps one session per storage inside a shared scope', async () => {
+    assert.ok(scope, 'the transaction scope is available under Node');
+    const other = await durableObjectsMiniflare(Miniflare);
+    const otherExec = (query: string, ...bindings: unknown[]) =>
+      Promise.resolve(other.storage.sql.exec(query, ...bindings));
+
+    try {
+      await exec('CREATE TABLE first_object (id INTEGER PRIMARY KEY)');
+      await otherExec('CREATE TABLE second_object (id INTEGER PRIMARY KEY)');
+
+      await scope.run({ parent: undefined }, () =>
+        storage.transaction(async () => {
+          await exec('INSERT INTO first_object (id) VALUES (?)', 1);
+
+          await other.storage.transaction(async () => {
+            await otherExec('INSERT INTO second_object (id) VALUES (?)', 1);
+          });
+
+          // The first object's session must survive the second object's one.
+          await exec('INSERT INTO first_object (id) VALUES (?)', 2);
+        }),
+      );
+
+      assert.deepStrictEqual(
+        ids((await exec('SELECT id FROM first_object ORDER BY id')).toArray()),
+        [1, 2],
+      );
+      assert.deepStrictEqual(
+        ids((await otherExec('SELECT id FROM second_object')).toArray()),
+        [1],
+      );
+    } finally {
+      await other.dispose();
+    }
+  });
 });

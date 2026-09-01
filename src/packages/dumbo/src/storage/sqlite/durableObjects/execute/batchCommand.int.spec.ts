@@ -1,23 +1,20 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { BatchCommandNoChangesError, SQL } from '../../../../core';
-import { d1Pool } from '../../d1/pool';
+import { durableObjectsPool } from '../pool';
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '../testing';
 
-describe('D1 batchCommand with assertChanges', () => {
-  let mf: Miniflare;
-  let database: D1Database;
-  let pool: ReturnType<typeof d1Pool>;
+describe('Durable Objects batchCommand with assertChanges', () => {
+  let env: DurableObjectsMiniflareEnvironment;
+  let pool: ReturnType<typeof durableObjectsPool>;
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
-    pool = d1Pool({ database });
+    env = await durableObjectsMiniflare(Miniflare);
+    pool = durableObjectsPool({ storage: env.storage });
 
     await pool.execute.command(
       SQL`CREATE TABLE test_items (id INTEGER PRIMARY KEY, value TEXT)`,
@@ -29,7 +26,7 @@ describe('D1 batchCommand with assertChanges', () => {
 
   afterEach(async () => {
     await pool.close();
-    await mf.dispose();
+    await env.dispose();
   });
 
   it('reports the conflict with a dedicated error type distinct from a generic database failure', async () => {

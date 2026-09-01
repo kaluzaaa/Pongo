@@ -566,3 +566,25 @@ tasks restructured scenario-first.
      the harness cursor exposes it; the client uses it when present (workerd
      cursors do not have it and keep the synchronous pair);
   3. relay session entries were never removed → dropped on `ended` and `abort`.
+- T04 (0cd7642): five defects, fixed forward in the T05 commit:
+  1. a scope held one session, so a second storage proxy inside the same flow
+     overwrote the first one's → scopes hold one session per proxy
+     (`sessions: Map`), with a two-object regression scenario in the harness spec;
+  2. `begin`/`commit`/`rollback` rethrew `storage.transaction()` failures
+     unmapped → they go through `mapDurableObjectsError` (object reset and
+     storage timeout become `ConnectionError`);
+  3. a `client` without `storage` was rejected → the connection and the pool
+     accept a client alone; the error fires only when storage, client and
+     connection are all missing;
+  4. `pool.transaction()` after `pool.close()` returned a transaction → the pool
+     tracks `closed` and throws like the core singleton pool;
+  5. pool-level `withTransaction` dropped the caller's abort context → it
+     rejects when already aborted and passes `Abort.from(options)` to the handle.
+- T06 (3991e67, recommitted as the Pongo-only change): one defect — the first
+  commit had swept the staged Dumbo transaction spec rename of T05 into T06 →
+  recommitted with the five Pongo files only; T05 carries the Dumbo spec.
+- T05: one hang found by the spec run — a statement issued between `begin()`
+  and the object's `began` (a nested-by-counter participant of a shared
+  connection transaction) left as a separate RPC and waited on the input gate →
+  the harness marks the session active before `began` arrives and queues such
+  statements on it.

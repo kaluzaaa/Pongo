@@ -1,4 +1,5 @@
 import {
+  Abort,
   createSingletonConnectionPool,
   executeInTransaction,
   InvalidOperationError,
@@ -52,13 +53,22 @@ export const durableObjectsPool = (
         });
       }
 
+      const { connection: _connection, client, ...clientOptions } = options;
+
+      if (client) {
+        return durableObjectsConnection({
+          ...clientOptions,
+          client,
+          serializer,
+        });
+      }
+
       if (!options.storage) {
         throw new InvalidOperationError(
           'Durable Objects storage or connection is required',
         );
       }
 
-      const { connection: _connection, ...clientOptions } = options;
       return durableObjectsConnection({
         ...clientOptions,
         storage: options.storage,
@@ -66,6 +76,10 @@ export const durableObjectsPool = (
       });
     },
   });
+
+  let closed = false;
+  const closedError = () =>
+    new InvalidOperationError('Singleton connection pool has been closed');
 
   // Every pool-level transaction gets its own transaction object, and with it
   // its own `storage.transaction()` closure. workerd serializes closures that
@@ -90,11 +104,16 @@ export const durableObjectsPool = (
     ...connection,
     transaction: (transactionOptions) =>
       freshTransaction(connection, transactionOptions),
-    withTransaction: (handle, transactionOptions) =>
-      executeInTransaction(
+    withTransaction: (handle, transactionOptions) => {
+      const abortRejection = Abort.rejectIfAborted(transactionOptions);
+      if (abortRejection) return abortRejection;
+
+      return executeInTransaction(
         freshTransaction(connection, transactionOptions),
         handle,
-      ),
+        { abort: Abort.from(transactionOptions) },
+      );
+    },
   });
 
   const transactions =
@@ -111,12 +130,22 @@ export const durableObjectsPool = (
 
   return {
     ...inner,
-    transaction: transactions.transaction,
-    withTransaction: (handle, transactionOptions) =>
-      scope
+    transaction: (transactionOptions) => {
+      if (closed) throw closedError();
+      return transactions.transaction(transactionOptions);
+    },
+    withTransaction: (handle, transactionOptions) => {
+      if (closed) return Promise.reject(closedError());
+
+      return scope
         ? scope.run({ parent: scope.current() }, () =>
             transactions.withTransaction(handle, transactionOptions),
           )
-        : transactions.withTransaction(handle, transactionOptions),
+        : transactions.withTransaction(handle, transactionOptions);
+    },
+    close: async (closeOptions) => {
+      closed = true;
+      await inner.close(closeOptions);
+    },
   };
 };

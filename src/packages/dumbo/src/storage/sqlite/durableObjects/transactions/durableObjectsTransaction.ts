@@ -131,12 +131,24 @@ export const durableObjectsTransaction =
     // keeps the open ones on a stack: the innermost one settles first.
     const stack: OpenTransaction[] = [];
 
+    // Storage failures (object reset, storage timeout) come out of
+    // `storage.transaction()` as plain Errors; map them like statement errors.
+    const mapped = async <Result>(
+      operation: () => Promise<Result>,
+    ): Promise<Result> => {
+      try {
+        return await operation();
+      } catch (error) {
+        throw mapDurableObjectsError(error);
+      }
+    };
+
     const tx = databaseTransaction(
       {
         begin: async () => {
           const client = await getClient;
           try {
-            stack.push(await open(client.storage));
+            stack.push(await mapped(() => open(client.storage)));
           } catch (error) {
             if (options?.close) await options.close(client, error);
             throw error;
@@ -146,7 +158,7 @@ export const durableObjectsTransaction =
           const client = await getClient;
           const top = stack.pop();
           try {
-            if (top) await close(top, false);
+            if (top) await mapped(() => close(top, false));
           } finally {
             if (options?.close) await options.close(client);
           }
@@ -155,22 +167,22 @@ export const durableObjectsTransaction =
           const client = await getClient;
           const top = stack.pop();
           try {
-            if (top) await close(top, true);
+            if (top) await mapped(() => close(top, true));
           } finally {
             if (options?.close) await options.close(client, error);
           }
         },
         savepoint: async () => {
           const client = await getClient;
-          stack.push(await open(client.storage));
+          stack.push(await mapped(() => open(client.storage)));
         },
         releaseSavepoint: async () => {
           const top = stack.pop();
-          if (top) await close(top, false);
+          if (top) await mapped(() => close(top, false));
         },
         rollbackToSavepoint: async () => {
           const top = stack.pop();
-          if (top) await close(top, true);
+          if (top) await mapped(() => close(top, true));
         },
       },
       { allowNestedTransactions, useSavepoints },

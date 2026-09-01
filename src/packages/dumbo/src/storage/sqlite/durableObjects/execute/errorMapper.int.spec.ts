@@ -1,4 +1,3 @@
-import type { D1Database } from '@cloudflare/workers-types';
 import assert from 'assert';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, it } from 'vitest';
@@ -12,28 +11,26 @@ import {
   SQL,
   UniqueConstraintError,
 } from '../../../../core';
-import { d1Pool } from '../../d1/pool';
+import { durableObjectsPool } from '../pool';
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '../testing';
 
-describe('D1 error mapping', () => {
-  let mf: Miniflare;
-  let database: D1Database;
+describe('Durable Objects error mapping', () => {
+  let env: DurableObjectsMiniflareEnvironment;
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    database = await mf.getD1Database('DB');
+    env = await durableObjectsMiniflare(Miniflare);
   });
 
   afterEach(async () => {
-    await mf.dispose();
+    await env.dispose();
   });
 
   describe('integrity constraint violations', () => {
     it('maps unique constraint violation to UniqueConstraintError', async () => {
-      const pool = d1Pool({ database });
+      const pool = durableObjectsPool({ storage: env.storage });
       try {
         await pool.execute.command(
           SQL`CREATE TABLE IF NOT EXISTS test_unique (id INTEGER PRIMARY KEY, value TEXT)`,
@@ -72,7 +69,7 @@ describe('D1 error mapping', () => {
     });
 
     it('maps NOT NULL violation to NotNullViolationError', async () => {
-      const pool = d1Pool({ database });
+      const pool = durableObjectsPool({ storage: env.storage });
       try {
         await pool.execute.command(
           SQL`CREATE TABLE IF NOT EXISTS test_notnull (id INTEGER PRIMARY KEY, value TEXT NOT NULL)`,
@@ -101,7 +98,7 @@ describe('D1 error mapping', () => {
     });
 
     it('maps foreign key violation to ForeignKeyViolationError', async () => {
-      const pool = d1Pool({ database });
+      const pool = durableObjectsPool({ storage: env.storage });
       try {
         // SQLite/D1 has foreign keys disabled by default
         await pool.execute.command(SQL`PRAGMA foreign_keys = ON`);
@@ -136,7 +133,7 @@ describe('D1 error mapping', () => {
     });
 
     it('maps CHECK violation to CheckViolationError', async () => {
-      const pool = d1Pool({ database });
+      const pool = durableObjectsPool({ storage: env.storage });
       try {
         await pool.execute.command(
           SQL`CREATE TABLE IF NOT EXISTS test_check (id INTEGER PRIMARY KEY, value INTEGER CHECK (value > 0))`,
@@ -167,7 +164,7 @@ describe('D1 error mapping', () => {
 
   describe('syntax and access errors', () => {
     it('maps syntax error to InvalidOperationError', async () => {
-      const pool = d1Pool({ database });
+      const pool = durableObjectsPool({ storage: env.storage });
       try {
         await assert.rejects(
           () => pool.execute.command(SQL`SELEC 1`),
@@ -188,7 +185,7 @@ describe('D1 error mapping', () => {
     });
 
     it('maps undefined table to InvalidOperationError', async () => {
-      const pool = d1Pool({ database });
+      const pool = durableObjectsPool({ storage: env.storage });
       try {
         await assert.rejects(
           () =>
@@ -207,12 +204,11 @@ describe('D1 error mapping', () => {
   });
 
   describe('error mapping in transactions', () => {
-    it('maps unique constraint violation to UniqueConstraintError inside a session-based transaction', async () => {
-      const pool = d1Pool({
-        database,
+    it('maps unique constraint violation to UniqueConstraintError inside a transaction', async () => {
+      const pool = durableObjectsPool({
+        storage: env.storage,
         transactionOptions: {
           allowNestedTransactions: true,
-          mode: 'session_based',
         },
       });
       const connection = await pool.connection();
@@ -227,14 +223,11 @@ describe('D1 error mapping', () => {
 
         await assert.rejects(
           () =>
-            connection.withTransaction(
-              async () => {
-                await connection.execute.command(
-                  SQL`INSERT INTO test_tx_unique (id, value) VALUES (1, 'b')`,
-                );
-              },
-              { mode: 'session_based' },
-            ),
+            connection.withTransaction(async () => {
+              await connection.execute.command(
+                SQL`INSERT INTO test_tx_unique (id, value) VALUES (1, 'b')`,
+              );
+            }),
           (error) => {
             assert.ok(
               error instanceof UniqueConstraintError,
@@ -262,7 +255,7 @@ describe('D1 error mapping', () => {
 
   describe('preserves inner error', () => {
     it('wraps original D1 error as innerError', async () => {
-      const pool = d1Pool({ database });
+      const pool = durableObjectsPool({ storage: env.storage });
       try {
         await pool.execute.command(
           SQL`CREATE TABLE IF NOT EXISTS test_inner (id INTEGER PRIMARY KEY)`,
