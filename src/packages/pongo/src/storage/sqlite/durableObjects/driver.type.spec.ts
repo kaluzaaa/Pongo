@@ -1,23 +1,25 @@
-import type { D1Database } from '@cloudflare/workers-types';
-import type { D1Connection } from '@event-driven-io/dumbo/cloudflare';
+import type { DurableObjectStorage } from '@cloudflare/workers-types';
+import type { DurableObjectsConnection } from '@event-driven-io/dumbo/cloudflare';
 import { describe, expectTypeOf, it } from 'vitest';
 import type { ExtractPongoDriverOptions } from '../../../core';
-import type { d1Driver } from './index';
+import type { durableObjectsDriver } from './index';
 
-type D1PongoDriverOptions = ExtractPongoDriverOptions<typeof d1Driver>;
+type DurableObjectsPongoDriverOptions = ExtractPongoDriverOptions<
+  typeof durableObjectsDriver
+>;
 
-describe('typing the D1 Pongo driver options', () => {
-  it('allows an ambient connection without a database option', () => {
+describe('typing the Durable Objects Pongo driver options', () => {
+  it('allows an ambient connection without a storage option', () => {
     expectTypeOf<{
-      driverType: 'SQLite:d1';
-      connectionOptions: { connection: D1Connection };
-    }>().toExtend<D1PongoDriverOptions>();
+      driverType: 'SQLite:durable-objects';
+      connectionOptions: { connection: DurableObjectsConnection };
+    }>().toExtend<DurableObjectsPongoDriverOptions>();
   });
 
-  it('allows a database for a driver-created connection', () => {
+  it('allows a storage for a driver-created connection', () => {
     expectTypeOf<{
-      driverType: 'SQLite:d1';
-      connectionOptions: { database: D1Database };
-    }>().toExtend<D1PongoDriverOptions>();
+      driverType: 'SQLite:durable-objects';
+      connectionOptions: { storage: DurableObjectStorage };
+    }>().toExtend<DurableObjectsPongoDriverOptions>();
   });
 });

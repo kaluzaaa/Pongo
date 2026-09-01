@@ -1,18 +1,20 @@
 import { DumboError, JSONSerializer } from '@event-driven-io/dumbo';
 import assert from 'node:assert';
 import { describe, expect, it } from 'vitest';
-import { d1Driver } from './index';
+import { durableObjectsDriver } from './index';
 
-describe('D1 Pongo driver', () => {
-  it('exposes the D1 driver identity and Dumbo driver', () => {
-    expect(d1Driver.driverType).toBe('SQLite:d1');
-    expect(d1Driver.dumboDriver.driverType).toBe('SQLite:d1');
+describe('Durable Objects Pongo driver', () => {
+  it('exposes the Durable Objects driver identity and Dumbo driver', () => {
+    expect(durableObjectsDriver.driverType).toBe('SQLite:durable-objects');
+    expect(durableObjectsDriver.dumboDriver.driverType).toBe(
+      'SQLite:durable-objects',
+    );
   });
 
-  it('rejects missing database and connection options', () => {
+  it('rejects missing storage and connection options', () => {
     assert.throws(
       () =>
-        d1Driver.databaseFactory({
+        durableObjectsDriver.databaseFactory({
           databaseName: 'requested',
           defaultSchemaName: 'public',
           serializer: JSONSerializer,
@@ -23,7 +25,7 @@ describe('D1 Pongo driver', () => {
         assert.strictEqual(error.errorCode, 500);
         assert.strictEqual(
           error.message,
-          'D1 database or connection is required',
+          'Durable Objects storage or connection is required',
         );
         return true;
       },

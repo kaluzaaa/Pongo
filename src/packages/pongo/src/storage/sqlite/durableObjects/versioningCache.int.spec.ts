@@ -1,7 +1,11 @@
+import {
+  durableObjectsMiniflare,
+  type DurableObjectsMiniflareEnvironment,
+} from '@event-driven-io/dumbo/cloudflare';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { pongoClient, type PongoClient, type PongoDb } from '../../..';
-import { d1Driver } from './';
+import { durableObjectsDriver } from './';
 
 type StoredPayload = { n: number };
 type Domain = { value: number };
@@ -10,20 +14,15 @@ const upcast = (doc: StoredPayload): Domain => ({ value: doc.n });
 const downcast = (doc: Domain): StoredPayload => ({ n: doc.value });
 
 describe('versioned collection: id reads, handle and replaceMany keep working', () => {
-  let mf: Miniflare;
+  let env: DurableObjectsMiniflareEnvironment;
   let client: PongoClient;
   let db: PongoDb;
 
   beforeEach(async () => {
-    mf = new Miniflare({
-      modules: true,
-      script: 'export default { fetch() { return new Response("ok"); } }',
-      d1Databases: { DB: 'test-db-id' },
-    });
-    const database = await mf.getD1Database('DB');
+    env = await durableObjectsMiniflare(Miniflare);
     client = pongoClient({
-      driver: d1Driver,
-      database,
+      driver: durableObjectsDriver,
+      storage: env.storage,
     });
     await client.connect();
     db = client.db('db');
@@ -31,7 +30,7 @@ describe('versioned collection: id reads, handle and replaceMany keep working', 
 
   afterEach(async () => {
     await client.close();
-    await mf.dispose();
+    await env.dispose();
   });
 
   const versioned = (name: string, cache?: { type: 'identity-map' }) =>
