@@ -588,3 +588,38 @@ tasks restructured scenario-first.
   connection transaction) left as a separate RPC and waited on the input gate →
   the harness marks the session active before `began` arrives and queues such
   statements on it.
+- T05 (7d4fcb1): three defects, fixed forward in the follow-up commit:
+  1. pool-level `withTransaction` bypassed the singleton's operation guard, so
+     a graceful `close()` could finish during a transaction → it now runs
+     through `inner.withConnection`, which also forwards the abort context of
+     a forced close; regression scenario in the pool spec;
+  2. spec comments and one title still made D1 claims → reworded;
+  3. the singleton-setting scenario had lost `singleton: true` → restored.
+- T07 (6a1e02a), T08 (a76a644): no defects.
+
+## Full run (T09)
+
+`cd src && npm run build && npm run lint && npm run test:bundles && npm run test`
+on a76a644 (2026-09-02, Node 22.23.1, Docker for PostgreSQL):
+
+| Step                   | Result                          |
+| ---------------------- | ------------------------------- |
+| `npm run build`        | pass                            |
+| `npm run lint`         | pass                            |
+| `npm run test:bundles` | 14 passed                       |
+| `npm run test:unit`    | 88 files, 1305 passed           |
+| `npm run test:int`     | 46 files, 507 passed            |
+| `npm run test:e2e`     | 11 files, 606 passed, 5 skipped |
+
+The intentionally red `returns the new connection each time` and the four
+pre-existing D1 failures never reach `npm run test`: its filters
+(`".unit.spec"`, `".int.spec"`, `".e2e.spec"`) do not match
+`connection.int.generic.spec.ts`. Run that file directly to see them:
+`cd src/packages/dumbo && npx vitest run src/storage/sqlite/durableObjects/connections/connection.int.generic.spec.ts`
+(10 passed, 1 failed).
+
+Direct runs of the Durable Objects folders without file parallelism, after
+the T05 follow-up (cf8dff9):
+dumbo `src/storage/sqlite/durableObjects` 117 passed + 1 intentionally red;
+pongo `src/storage/sqlite/durableObjects` and `src/e2e/sqlite/durableObjects`
+156 passed.
